@@ -15,9 +15,9 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the component diagram, database model
 | M3 MCP | Official Python MCP SDK Streamable HTTP at `/mcp`, bearer token verification and all eight required typed tools implemented. |
 | M4 Genie | Persistent conversations, SSE response/tool trace, MCP-driven local planner, optional OpenAI-compatible model endpoint, preview and explicit confirmation implemented. The default local planner is rule-based and has limited language coverage. |
 | M5 Guardrails | Backend diet/allergen/budget/closed restaurant checks and bound, expiring, single-use cart confirmations implemented. High value orders need an additional flag. |
-| M6 Evals | Runner exercises the supplied intents and writes per-intent traces, metrics and failures. Latest 40-intent run: 87.5% task success, 0 recorded constraint violations, 6.05 mean tool calls, 0.229 s mean request latency, and $0 local inference cost. |
+| M6 Evals | Runner exercises the supplied intents and writes per-intent traces, metrics and failures. Latest 40-intent run: 87.5% task success, 0 recorded constraint violations, 6.05 mean tool calls, 1.213 s mean request latency, and $0 local inference cost. |
 
-This is a verified local build. It has not been deployed publicly, and no public URLs are available. The latest evaluation report is `backend/eval_40_report.json`; it includes per-case failures and traces. Five cases remain failed: two exact chicken biryani requests and one paneer biryani request cannot be matched in those users' cities, and dessert-name dishes are absent under the checker’s current criteria in Mumbai and Hyderabad. The original profile budget for the ten-item Pune request is ₹400. The evaluator uses that supplied budget rather than substituting an unbounded one.
+The latest evaluation report is `backend/eval_40_report.json`; it includes each intent, tool trace, failures and aggregate metrics. Five cases remain failed: the ten-item Pune paneer biryani request did not receive the expected high-value prompt, two chicken biryani requests did not receive a preview, and two dessert requests did not receive a matching preview. The Pune profile budget is ₹400, so budget enforcement must take priority over a high-value order prompt. These cases remain visible in the report and were not reclassified as successes.
 
 The dataset is unchanged at `data/twiggy_genie_v1`. Its README identifies 120 restaurants, 3,000 dishes and 40 intents. Validation found no missing restaurant references and nine closed restaurants. There are 430 dishes with `spice_level=0`, despite the README saying 1–5; source values are retained and documented by the validator rather than altered.
 
@@ -104,7 +104,7 @@ The evaluation report is written in the backend directory. It contains individua
 
 ## Deployment
 
-Production is deployed at `https://twiggy-genie-psi.vercel.app` using Vercel Services and Supabase PostgreSQL. Health, evaluation-token issuance, authenticated catalogue search, MCP metadata, all eight MCP tools, cart and preview flows have been verified; see [DEPLOYMENT.md](DEPLOYMENT.md) for actual results. Vercel Authentication still protects the `vercel.app` deployment URL, so it is not yet publicly accessible without Vercel authentication.
+Production is deployed at [twiggy-genie-psi.vercel.app](https://twiggy-genie-psi.vercel.app) using Vercel Services and Supabase PostgreSQL. The production website and `/health` are publicly reachable; private REST and MCP endpoints reject unauthenticated requests. Vercel Standard Protection remains enabled for deployment URLs. See [DEPLOYMENT.md](DEPLOYMENT.md) for verified results.
 
 Only Vercel Hobby and Supabase Free are intended. Supabase Free can pause an inactive database after a week; free-tier limits do not guarantee uninterrupted availability through 31 January 2027. Do not enable paid plans.
 

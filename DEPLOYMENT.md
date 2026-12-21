@@ -4,9 +4,13 @@ The repository uses one Vercel Services project. `vercel.json` routes the Vite f
 
 ## Current rollout status (21 December 2026)
 
-Production is deployed at `https://twiggy-genie-psi.vercel.app`. On 21 December 2026, `GET /health` returned `{"status":"ok"}` against Supabase. Alembic upgraded the schema and the seed operation completed with 120 restaurants, 3,000 dishes and 40 intents. The original dataset was not modified. Live checks passed for `/api/eval/token`, authenticated REST restaurant search (20 results), MCP protected-resource metadata, the exact eight MCP tools, MCP restaurant search, cart add/view, and order preview. An invalid MCP `place_order` confirmation was rejected; no order was placed. The backend suite passed 9 tests. The temporary bootstrap route and secret were removed.
+Production is deployed at `https://twiggy-genie-psi.vercel.app`. The current deployment (`dpl_3zd3eUwELyoxdJJ6D2VzvUKNoBxw`) is Ready. Anonymous checks returned 200 for the website and `GET /health` (`{"status":"ok"}`), which exercises the Supabase connection. Private `/api/auth/me`, `/api/addresses`, catalogue, cart, order, preview, agent and `/mcp` requests returned 401 without a bearer token. No production order, cart, account or catalogue data was changed during these checks.
 
-Vercel Authentication still protects deployment URLs, so the `vercel.app` URL is not publicly accessible without Vercel authentication. The deployment is Ready, but public access requires disabling project-wide Deployment Protection or using a custom domain. Do not report public access until that is resolved.
+Vercel reports Standard Protection (`all_except_custom_domains`). The production domain is public; deployment URLs remain protected. No protection setting was disabled. The production bundle contains the profile and delivery-address controls plus Track and Cancel actions.
+
+Local verification for this revision: backend suite **10 passed**; `npm.cmd run build` passed TypeScript and Vite production build. The local seeded database was created from the original JSON dataset in a disposable SQLite file. The latest 40-intent run is in `backend/eval_40_report.json`: 35/40 successful (87.5%), 0 recorded constraint violations, 6.05 average tool calls, 1.213 seconds average latency, and $0 local inference cost. Five failed cases remain and are detailed in the report. Production Supabase data was not reseeded or migrated by this revision.
+
+The source was pushed to the public GitHub repository as commit `fbf816c`. The temporary bootstrap route and secret were removed in the earlier rollout. No paid services were enabled.
 
 ## Free-tier limits
 

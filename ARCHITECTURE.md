@@ -80,4 +80,4 @@ PostgreSQL row-level security policies are not configured in this version. Isola
 - The default agent is deterministic and free but has narrower language coverage than a capable LLM. A provider-compatible model can be configured without changing MCP tools; provider usage cost is not measured.
 - The original dataset has 430 spice level zero values, no qualifying dessert-by-name in Mumbai/Hyderabad, and no chicken biryani in Delhi. Source data remains unchanged. These affect fulfillment and evaluation expectations.
 - The local status simulator is a development/demo mechanism; it is not a real restaurant dispatch integration.
-- Vercel Services is currently a beta product. Public deployment and long-term availability are not verified or claimed.
+- The production domain is publicly reachable while Vercel Standard Protection remains enabled for deployment URLs. The Vercel Services project is on a free tier and service availability is not guaranteed through 31 January 2027. Supabase Free may pause inactive projects.
