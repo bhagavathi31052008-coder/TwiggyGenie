@@ -64,6 +64,13 @@ def _pending_confirmation(db: Session, conversation_id: str) -> str | None:
                           .order_by(AgentMessage.id.desc()).limit(20)).all()
     for message in messages:
         for call in reversed(message.tool_trace or []):
+            # A successful place consumes the confirmation; a later cart mutation
+            # invalidates it. Do not let either action leave a stale confirmation
+            # in the conversational state.
+            if call.get("name") == "place_order" and not call.get("is_error"):
+                return None
+            if call.get("name") == "add_to_cart" and not call.get("is_error"):
+                return None
             if call.get("name") == "preview_order" and not call.get("is_error"):
                 result = call.get("result")
                 if isinstance(result, dict):
@@ -94,6 +101,13 @@ def _mentioned_allergens(text: str) -> list[str]:
             if re.search(rf"\b{re.escape(allergen.replace('_', ' '))}s?\b", lower)]
 
 
+TRACKING_REQUEST = re.compile(
+    r"\b(?:track(?:ing)?(?:\s+(?:my\s+)?order)?|order\s+status|status\s+of\s+(?:my\s+)?order|"
+    r"where\s+(?:is|are)\s+(?:my\s+)?order|where['’]s\s+(?:my\s+)?order|"
+    r"has\s+(?:my\s+)?order|is\s+(?:my\s+)?order)\b", re.I)
+CANCEL_ORDER_REQUEST = re.compile(r"\b(?:cancel|cancellation)\s+(?:(?:my|the)\s+)?order\b", re.I)
+
+
 async def _local_plan(mcp_client: Client, text: str, pending_id: str | None,
                       recent_order_id: str | None, profile_allergens: list[str], trace: list[dict]):
     lower = text.casefold()
@@ -114,14 +128,23 @@ async def _local_plan(mcp_client: Client, text: str, pending_id: str | None,
         return (f"Your cart total is ₹{value['total']}." if not error else f"I couldn't read the cart: {value}"), False
     if pending_id and any(word in lower for word in ("cancel", "never mind", "don't place")):
         return "I have not placed the order. The preview confirmation expires in ten minutes.", False
-    if "track" in lower or "status" in lower or "cancel order" in lower:
+    if CANCEL_ORDER_REQUEST.search(text) or TRACKING_REQUEST.search(text):
         match = re.search(r"\b([A-Za-z0-9_-]{12,})\b", text)
         order_id = match.group(1) if match else recent_order_id
         if not order_id:
             return "Share the order ID you want me to track or cancel.", False
         tool = "cancel_order" if "cancel" in lower else "track_order"
         value, error = await _call(mcp_client, tool, {"order": {"order_id": order_id}}, trace)
-        return (f"Order {value['order_id']} is {value['status']}." if not error else f"I couldn't process that order: {value}"), False
+        if error:
+            return f"I couldn't process that order: {value}", False
+        if tool == "cancel_order":
+            return f"Order {value['order_id']} is {value['status']}.", False
+        status = str(value.get("status", "unknown")).upper()
+        eta = value.get("eta_minutes")
+        if status in {"DELIVERED", "CANCELLED"}:
+            return f"Order {value['order_id']} is {status}. There is no remaining delivery ETA.", False
+        eta_text = f" The current estimated delivery time is about {eta} minutes." if eta is not None else ""
+        return f"Order {value['order_id']} is {status}.{eta_text}", False
     if not any(word in lower for word in ("order", "add", "want", "get me", "find", "looking for", "swap", "make it",
                                            "dessert", "dinner", "lunch", "breakfast", "chinese", "italian", "mexican",
                                            "jain", "vegetarian", "vegan", "under", "for two", "for three", "for four",

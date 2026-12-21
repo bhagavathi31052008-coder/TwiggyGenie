@@ -4,8 +4,8 @@ from sqlalchemy.orm import Session
 
 from app.auth.dependencies import current_user
 from app.commerce.schemas import CartAddIn, CartAddressIn, CartOut, CartQuantityIn, PlaceOrderIn, PreviewIn
-from app.commerce.service import (cart_rows, cart_view, create_order, diet_allows, dish_violations, get_cart,
-                                  invalidate_confirmation, make_preview)
+from app.commerce.service import (allergen_matches, cart_rows, cart_view, create_order, diet_allows,
+                                  dish_violations, get_cart, invalidate_confirmation, make_preview)
 from app.core.config import get_settings
 from app.db.models import Address, CartItem, Dish, Order, Restaurant, User
 from app.db.session import get_db
@@ -35,11 +35,9 @@ def search_restaurants(q: str | None = None, city: str | None = None, cuisine: s
         if max_price is not None:
             dish_query = dish_query.where(Dish.price <= max_price)
         dishes = db.scalars(dish_query).all()
-        if diet:
-            dishes = [d for d in dishes if diet_allows(diet, d)]
-        dishes = [d for d in dishes if not any(a and any(a in str(c).casefold() or str(c).casefold() in a
-                                                           for c in d.allergens)
-                                               for a in (str(x).casefold() for x in user.allergens))]
+        selected_diet = diet or user.diet
+        dishes = [d for d in dishes if diet_allows(user.diet, d) and diet_allows(selected_diet, d)
+                  and not any(allergen_matches(str(a), str(c)) for a in user.allergens for c in d.allergens)]
         if not dishes:
             continue
         distance_mins = 0
@@ -78,9 +76,8 @@ def get_menu(restaurant_id: str, diet: str | None = None, max_price: int | None 
         query = query.where(Dish.price <= max_price)
     dishes = db.scalars(query).all()
     selected_diet = diet or user.diet
-    dishes = [d for d in dishes if diet_allows(selected_diet, d) and not any(
-        a and any(a in str(c).casefold() or str(c).casefold() in a for c in d.allergens)
-        for a in (str(x).casefold() for x in user.allergens))]
+    dishes = [d for d in dishes if diet_allows(user.diet, d) and diet_allows(selected_diet, d)
+              and not any(allergen_matches(str(a), str(c)) for a in user.allergens for c in d.allergens)]
     return [{"id": d.id, "restaurant_id": d.restaurant_id, "name": d.name, "veg_type": d.veg_type,
              "jain_friendly": d.jain_friendly, "spice_level": d.spice_level, "allergens": d.allergens,
              "price": d.price, "prep_minutes": d.prep_minutes, "rating": d.rating} for d in dishes]
@@ -94,12 +91,7 @@ def add_to_cart(payload: CartAddIn, user: User = Depends(current_user), db: Sess
     restaurant = db.get(Restaurant, dish.restaurant_id)
     if not restaurant.is_open:
         raise HTTPException(409, "This restaurant is closed and cannot accept orders")
-    violations = []
-    if not diet_allows(user.diet, dish):
-        violations.append(f"dish violates {user.diet} diet")
-    declared = [str(a).casefold() for a in user.allergens]
-    if any(a and any(a in str(c).casefold() or str(c).casefold() in a for c in dish.allergens) for a in declared):
-        violations.append("dish contains an allergen from your profile")
+    violations = dish_violations(user, dish)
     if violations:
         raise HTTPException(409, {"message": "Dish cannot be added", "violations": violations})
     cart = get_cart(db, user)

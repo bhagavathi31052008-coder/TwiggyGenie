@@ -3,7 +3,8 @@ import { ArrowUp, BadgeCheck, CircleHelp, Clock3, Leaf, LogOut, MapPin, MessageC
 
 // Vercel Services routes /api to FastAPI on this same origin. Local Vite uses a dev proxy.
 const API = import.meta.env.VITE_API_URL || ''
-type Profile = { id: number; email: string; diet: string; allergens: string[]; city: string; budget: number }
+type Address = { id: number; label: string; line: string; city: string; is_default: boolean }
+type Profile = { id: number; email: string; diet: string; allergens: string[]; city: string; budget: number; addresses: Address[] }
 type Cart = { items: { dish_id: string; name: string; quantity: number; unit_price: number; line_total: number }[]; total: number; budget: number; within_budget: boolean }
 type Trace = { name: string; arguments: unknown; result: unknown; is_error: boolean }
 type Message = { role: 'user' | 'assistant'; text: string; trace?: Trace[] }
@@ -39,18 +40,48 @@ export default function App() {
   const [error, setError] = useState('')
   const [awaitingConfirmation, setAwaitingConfirmation] = useState(false)
   const [orders, setOrders] = useState<any[]>([])
+  const [editingProfile, setEditingProfile] = useState(false)
+  const [profileDraft, setProfileDraft] = useState({ diet: 'veg', allergens: '', city: '', budget: '500' })
+  const [newAddress, setNewAddress] = useState('')
+  const [profileBusy, setProfileBusy] = useState(false)
   const tail = useRef<HTMLDivElement>(null)
 
   useEffect(() => { tail.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages, busy])
   useEffect(() => {
     if (!token) return
-    api('/api/auth/me', token).then((data) => { setProfile(data); return refreshCart(token) })
+    api('/api/auth/me', token).then((data) => { setProfile(data); setProfileDraft({ diet: data.diet, allergens: data.allergens.join(', '), city: data.city, budget: String(data.budget) }); return refreshCart(token) })
       .catch(() => { localStorage.removeItem('twiggy_token'); setToken('') })
   }, [token])
 
   async function refreshCart(auth = token) {
     const [nextCart, nextOrders] = await Promise.all([api('/api/cart', auth), api('/api/orders', auth)])
     setCart(nextCart); setOrders(nextOrders)
+  }
+
+  async function saveProfile(e: React.FormEvent) {
+    e.preventDefault(); setProfileBusy(true); setError('')
+    try {
+      const data = await api('/api/profile', token, { method: 'PATCH', body: JSON.stringify({
+        diet: profileDraft.diet, allergens: profileDraft.allergens.split(',').map(x => x.trim()).filter(Boolean),
+        city: profileDraft.city.trim(), budget: Number(profileDraft.budget),
+      }) })
+      setProfile(data); setEditingProfile(false)
+      setProfileDraft({ diet: data.diet, allergens: data.allergens.join(', '), city: data.city, budget: String(data.budget) })
+    } catch (err) { setError(err instanceof Error ? err.message : 'Could not save preferences') }
+    finally { setProfileBusy(false) }
+  }
+
+  async function addAddress(e: React.FormEvent) {
+    e.preventDefault(); if (!newAddress.trim() || !profile) return
+    setProfileBusy(true); setError('')
+    try {
+      await api('/api/addresses', token, { method: 'POST', body: JSON.stringify({
+        line: newAddress.trim(), city: profile.city, label: profile.addresses.length ? 'Delivery' : 'Home',
+        is_default: profile.addresses.length === 0,
+      }) })
+      const data = await api('/api/auth/me', token); setProfile(data); setNewAddress('')
+    } catch (err) { setError(err instanceof Error ? err.message : 'Could not save address') }
+    finally { setProfileBusy(false) }
   }
 
   async function authenticate(e: React.FormEvent) {
@@ -108,12 +139,12 @@ export default function App() {
       {error && <div className="inline-error"><CircleHelp size={15} /> {String(error)} <button onClick={() => setError('')}><X size={14} /></button></div>}
       <div className="safety-note"><ShieldCheck size={15} /> Your food preferences and allergies are checked before anything reaches your cart.</div></section>
 
-      <aside className="side-column"><section className="side-card profile-card"><div className="side-title"><div><span className="section-icon mint"><Leaf size={16} /></span><h3>Your preferences</h3></div><BadgeCheck size={17} className="verified" /></div><div className="preference-tags"><span>{profile.diet === 'nonveg' ? 'Non vegetarian' : profile.diet === 'eggetarian' ? 'Eggetarian' : profile.diet === 'jain' ? 'Jain' : 'Vegetarian'}</span>{profile.allergens.map(a => <span className="allergen" key={a}>No {a}</span>)}</div><div className="profile-budget"><span>Budget per order</span><b>₹{profile.budget}</b></div></section>
+      <aside className="side-column"><section className="side-card profile-card"><div className="side-title"><div><span className="section-icon mint"><Leaf size={16} /></span><h3>Your preferences</h3></div><button className="text-action" onClick={() => setEditingProfile(!editingProfile)}>{editingProfile ? 'Close' : 'Edit'}</button></div>{editingProfile ? <form className="profile-settings" onSubmit={saveProfile}><label>Diet<select value={profileDraft.diet} onChange={e => setProfileDraft({ ...profileDraft, diet: e.target.value })}><option value="veg">Vegetarian</option><option value="nonveg">Non vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option></select></label><label>Allergies<input value={profileDraft.allergens} onChange={e => setProfileDraft({ ...profileDraft, allergens: e.target.value })} placeholder="Comma separated" /></label><label>City<input required value={profileDraft.city} onChange={e => setProfileDraft({ ...profileDraft, city: e.target.value })} /></label><label>Budget per order (₹)<input type="number" min="1" max="100000" required value={profileDraft.budget} onChange={e => setProfileDraft({ ...profileDraft, budget: e.target.value })} /></label><button className="primary wide" disabled={profileBusy}>{profileBusy ? 'Saving…' : 'Save preferences'}</button></form> : <><div className="preference-tags"><span>{profile.diet === 'nonveg' ? 'Non vegetarian' : profile.diet === 'eggetarian' ? 'Eggetarian' : profile.diet === 'jain' ? 'Jain' : 'Vegetarian'}</span>{profile.allergens.map(a => <span className="allergen" key={a}>No {a}</span>)}</div><div className="profile-budget"><span>Budget per order</span><b>₹{profile.budget}</b></div></>}<div className="address-list"><b>Delivery addresses</b>{profile.addresses.map(a => <div key={a.id}><MapPin size={12} /><span>{a.line}, {a.city}{a.is_default ? ' · Default' : ''}</span></div>)}<form className="address-add" onSubmit={addAddress}><input aria-label="New delivery address" value={newAddress} onChange={e => setNewAddress(e.target.value)} placeholder="Add a delivery address" /><button disabled={profileBusy || !newAddress.trim()} aria-label="Save address">Add</button></form></div></section>
 
       <section className="side-card cart-card"><div className="side-title"><div><span className="section-icon peach"><ShoppingBag size={16} /></span><h3>Your cart</h3></div><span className="item-count">{cart?.items.length || 0} {cart?.items.length === 1 ? 'item' : 'items'}</span></div>{!cart?.items.length ? <div className="empty-cart"><div className="empty-cart-icon"><ShoppingBag size={19} /></div><b>A little room for something good</b><p>Your picks will show up here.</p></div> : <><div className="cart-lines">{cart.items.map((item, i) => <div className="cart-line" key={`${item.dish_id}-${i}`}><div className="food-thumb">{i % 2 ? '🥣' : '🍛'}</div><div className="cart-item-info"><b>{item.name}</b><span>Qty {item.quantity} · ₹{item.unit_price} each</span></div><strong>₹{item.line_total}</strong></div>)}</div><div className="cart-total"><span>Total</span><b>₹{cart.total}</b></div><div className={`budget-meter ${cart.within_budget ? '' : 'over'}`}><div><span>{cart.within_budget ? 'Within your budget' : 'Over your budget'}</span><span>₹{Math.max(0, cart.budget - cart.total)} left</span></div><div className="meter-track"><i style={{ width: `${Math.min(100, cart.total / cart.budget * 100)}%` }} /></div></div><button className="primary wide preview-button" onClick={() => send('preview my cart')} disabled={busy}><ShieldCheck size={16} /> Review order</button></>}
       {awaitingConfirmation && <div className="confirm-nudge"><BadgeCheck size={15} /> Review the preview above, then reply <b>confirm</b> to place your order.</div>}</section>
 
-      <section className="side-card orders-card"><div className="side-title"><div><span className="section-icon lavender"><Clock3 size={16} /></span><h3>Recent orders</h3></div></div>{orders.length ? orders.slice(0, 3).map(order => <div className="order-row" key={order.order_id}><div><b>{order.items?.map((x: any) => x.name).join(', ') || 'Twiggy order'}</b><span>{order.order_id.slice(0, 10)} · ₹{order.total}</span></div><span className={`status-pill ${order.status.toLowerCase()}`}>{order.status.replaceAll('_', ' ')}</span></div>) : <div className="orders-empty"><Clock3 size={16} /> Your placed orders will appear here.</div>}</section>
+      <section className="side-card orders-card"><div className="side-title"><div><span className="section-icon lavender"><Clock3 size={16} /></span><h3>Recent orders</h3></div></div>{orders.length ? orders.slice(0, 3).map(order => <div className="order-row" key={order.order_id}><div><b>{order.items?.map((x: any) => x.name).join(', ') || 'Twiggy order'}</b><span>{order.order_id.slice(0, 10)} · ₹{order.total}</span><div className="order-actions"><button onClick={() => send(`Track my order ${order.order_id}`)} disabled={busy}>Track</button>{['PLACED', 'ACCEPTED'].includes(order.status) && <button onClick={() => send(`Cancel my order ${order.order_id}`)} disabled={busy}>Cancel</button>}</div></div><span className={`status-pill ${order.status.toLowerCase()}`}>{order.status.replaceAll('_', ' ')}</span></div>) : <div className="orders-empty"><Clock3 size={16} /> Your placed orders will appear here.</div>}</section>
       <div className="trust-card"><span><ShieldCheck size={17} /></span><div><b>Thoughtful by default</b><p>We check your allergies, diet and budget on every order.</p></div></div>
       <button className="new-chat" onClick={() => { setMessages([]); setConversationId(''); setAwaitingConfirmation(false) }}><Plus size={16} /> Start a new conversation</button>
       <div className="footer-caption"><Utensils size={13} /> Made for good meals and better evenings</div></aside></main></div>

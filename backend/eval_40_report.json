@@ -1,12 +1,12 @@
 {
-  "run_utc": "2026-12-21T11:54:48Z",
-  "api": "http://127.0.0.1:8773",
+  "run_utc": "2026-12-21T16:03:16Z",
+  "api": "http://127.0.0.1:8783",
   "intents_run": 40,
   "task_success_rate": 0.875,
   "constraint_violation_count": 0,
   "average_tool_calls": 6.05,
-  "average_latency_seconds": 0.22908,
-  "evaluation_elapsed_seconds": 9.389,
+  "average_latency_seconds": 1.2129575,
+  "evaluation_elapsed_seconds": 50.1026,
   "model": "local planner",
   "inference_cost_usd": 0.0,
   "cost_note": "Local planner/local model cost is zero; external endpoint cost is not measured.",
@@ -5982,7 +5982,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.3772
+      "latency_seconds": 1.9844
     },
     {
       "intent_id": 15,
@@ -13628,7 +13628,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.3625
+      "latency_seconds": 1.9417
     },
     {
       "intent_id": 20,
@@ -14027,7 +14027,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.1879
+      "latency_seconds": 1.0711
     },
     {
       "intent_id": 29,
@@ -21663,7 +21663,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.4181
+      "latency_seconds": 2.1166
     },
     {
       "intent_id": 34,
@@ -21710,7 +21710,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.1929
+      "latency_seconds": 0.7452
     }
   ],
   "results": [
@@ -22478,7 +22478,7 @@
           },
           "result": {
             "confirmation_id": "[redacted]",
-            "expires_at": "2026-12-21T12:04:40.143307+00:00",
+            "expires_at": "2026-12-21T16:12:29.983280+00:00",
             "total": 272,
             "budget": 300,
             "high_value_confirmation_required": false,
@@ -22504,7 +22504,7 @@
         }
       ],
       "awaiting_confirmation": true,
-      "latency_seconds": 0.3585
+      "latency_seconds": 2.021
     },
     {
       "intent_id": 2,
@@ -22862,7 +22862,7 @@
           },
           "result": {
             "confirmation_id": "[redacted]",
-            "expires_at": "2026-12-21T12:04:40.359894+00:00",
+            "expires_at": "2026-12-21T16:12:31.054559+00:00",
             "total": 272,
             "budget": 100000,
             "high_value_confirmation_required": false,
@@ -22888,7 +22888,7 @@
         }
       ],
       "awaiting_confirmation": true,
-      "latency_seconds": 0.1999
+      "latency_seconds": 1.0566
     },
     {
       "intent_id": 3,
@@ -29276,7 +29276,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.3413
+      "latency_seconds": 2.2446
     },
     {
       "intent_id": 4,
@@ -29288,7 +29288,7 @@
       "reply": "What kind of food or cuisine would you like?",
       "trace": [],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.1381
+      "latency_seconds": 0.7129
     },
     {
       "intent_id": 5,
@@ -35261,7 +35261,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.3772
+      "latency_seconds": 1.9844
     },
     {
       "intent_id": 6,
@@ -35290,7 +35290,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.1526
+      "latency_seconds": 0.922
     },
     {
       "intent_id": 7,
@@ -35834,7 +35834,7 @@
           },
           "result": {
             "confirmation_id": "[redacted]",
-            "expires_at": "2026-12-21T12:04:41.585327+00:00",
+            "expires_at": "2026-12-21T16:12:38.033434+00:00",
             "total": 228,
             "budget": 350,
             "high_value_confirmation_required": false,
@@ -35860,7 +35860,7 @@
         }
       ],
       "awaiting_confirmation": true,
-      "latency_seconds": 0.217
+      "latency_seconds": 1.163
     },
     {
       "intent_id": 8,
@@ -36450,7 +36450,7 @@
           },
           "result": {
             "confirmation_id": "[redacted]",
-            "expires_at": "2026-12-21T12:04:41.785174+00:00",
+            "expires_at": "2026-12-21T16:12:39.236651+00:00",
             "total": 368,
             "budget": 100000,
             "high_value_confirmation_required": false,
@@ -36476,7 +36476,7 @@
         }
       ],
       "awaiting_confirmation": true,
-      "latency_seconds": 0.1995
+      "latency_seconds": 1.1401
     },
     {
       "intent_id": 9,
@@ -36716,7 +36716,7 @@
           },
           "result": {
             "confirmation_id": "[redacted]",
-            "expires_at": "2026-12-21T12:04:41.993790+00:00",
+            "expires_at": "2026-12-21T16:12:40.353190+00:00",
             "total": 341,
             "budget": 100000,
             "high_value_confirmation_required": false,
@@ -36742,7 +36742,7 @@
         }
       ],
       "awaiting_confirmation": true,
-      "latency_seconds": 0.2112
+      "latency_seconds": 1.1339
     },
     {
       "intent_id": 10,
@@ -36773,7 +36773,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.1629
+      "latency_seconds": 0.8825
     },
     {
       "intent_id": 11,
@@ -36798,7 +36798,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.1727
+      "latency_seconds": 0.7702
     },
     {
       "intent_id": 12,
@@ -42595,7 +42595,7 @@
           },
           "result": {
             "confirmation_id": "[redacted]",
-            "expires_at": "2026-12-21T12:04:42.726775+00:00",
+            "expires_at": "2026-12-21T16:12:43.803451+00:00",
             "total": 184,
             "budget": 100000,
             "high_value_confirmation_required": false,
@@ -42621,7 +42621,7 @@
         }
       ],
       "awaiting_confirmation": true,
-      "latency_seconds": 0.4113
+      "latency_seconds": 1.8546
     },
     {
       "intent_id": 13,
@@ -42828,7 +42828,7 @@
           },
           "result": {
             "confirmation_id": "[redacted]",
-            "expires_at": "2026-12-21T12:04:42.948463+00:00",
+            "expires_at": "2026-12-21T16:12:44.942801+00:00",
             "total": 124,
             "budget": 150,
             "high_value_confirmation_required": false,
@@ -42854,7 +42854,7 @@
         }
       ],
       "awaiting_confirmation": true,
-      "latency_seconds": 0.2072
+      "latency_seconds": 1.0717
     },
     {
       "intent_id": 14,
@@ -43151,7 +43151,7 @@
           },
           "result": {
             "confirmation_id": "[redacted]",
-            "expires_at": "2026-12-21T12:04:43.147298+00:00",
+            "expires_at": "2026-12-21T16:12:46.005348+00:00",
             "total": 184,
             "budget": 350,
             "high_value_confirmation_required": false,
@@ -43177,7 +43177,7 @@
         }
       ],
       "awaiting_confirmation": true,
-      "latency_seconds": 0.1949
+      "latency_seconds": 1.0677
     },
     {
       "intent_id": 15,
@@ -50823,7 +50823,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.3625
+      "latency_seconds": 1.9417
     },
     {
       "intent_id": 16,
@@ -51134,7 +51134,7 @@
           },
           "result": {
             "confirmation_id": "[redacted]",
-            "expires_at": "2026-12-21T12:04:43.730507+00:00",
+            "expires_at": "2026-12-21T16:12:49.024574+00:00",
             "total": 272,
             "budget": 100000,
             "high_value_confirmation_required": false,
@@ -51160,7 +51160,7 @@
         }
       ],
       "awaiting_confirmation": true,
-      "latency_seconds": 0.2282
+      "latency_seconds": 1.0814
     },
     {
       "intent_id": 17,
@@ -51191,7 +51191,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.1732
+      "latency_seconds": 0.8631
     },
     {
       "intent_id": 18,
@@ -51216,7 +51216,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.1604
+      "latency_seconds": 0.8193
     },
     {
       "intent_id": 19,
@@ -53122,7 +53122,7 @@
           },
           "result": {
             "confirmation_id": "[redacted]",
-            "expires_at": "2026-12-21T12:04:44.315931+00:00",
+            "expires_at": "2026-12-21T16:12:52.094812+00:00",
             "total": 228,
             "budget": 100000,
             "high_value_confirmation_required": false,
@@ -53148,7 +53148,7 @@
         }
       ],
       "awaiting_confirmation": true,
-      "latency_seconds": 0.2472
+      "latency_seconds": 1.3929
     },
     {
       "intent_id": 20,
@@ -53547,7 +53547,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.1879
+      "latency_seconds": 1.0711
     },
     {
       "intent_id": 21,
@@ -53872,7 +53872,7 @@
           },
           "result": {
             "confirmation_id": "[redacted]",
-            "expires_at": "2026-12-21T12:04:44.709971+00:00",
+            "expires_at": "2026-12-21T16:12:54.263394+00:00",
             "total": 272,
             "budget": 350,
             "high_value_confirmation_required": false,
@@ -53898,7 +53898,7 @@
         }
       ],
       "awaiting_confirmation": true,
-      "latency_seconds": 0.2161
+      "latency_seconds": 1.0934
     },
     {
       "intent_id": 22,
@@ -55857,7 +55857,7 @@
           },
           "result": {
             "confirmation_id": "[redacted]",
-            "expires_at": "2026-12-21T12:04:44.960166+00:00",
+            "expires_at": "2026-12-21T16:12:55.517198+00:00",
             "total": 456,
             "budget": 100000,
             "high_value_confirmation_required": false,
@@ -55883,7 +55883,7 @@
         }
       ],
       "awaiting_confirmation": true,
-      "latency_seconds": 0.2408
+      "latency_seconds": 1.2533
     },
     {
       "intent_id": 23,
@@ -56266,7 +56266,7 @@
           },
           "result": {
             "confirmation_id": "[redacted]",
-            "expires_at": "2026-12-21T12:04:45.260218+00:00",
+            "expires_at": "2026-12-21T16:12:56.638161+00:00",
             "total": 100,
             "budget": 100000,
             "high_value_confirmation_required": false,
@@ -56292,7 +56292,7 @@
         }
       ],
       "awaiting_confirmation": true,
-      "latency_seconds": 0.3054
+      "latency_seconds": 1.1453
     },
     {
       "intent_id": 24,
@@ -56323,7 +56323,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.1541
+      "latency_seconds": 0.9934
     },
     {
       "intent_id": 25,
@@ -56348,7 +56348,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.1717
+      "latency_seconds": 0.8289
     },
     {
       "intent_id": 26,
@@ -57536,7 +57536,7 @@
           },
           "result": {
             "confirmation_id": "[redacted]",
-            "expires_at": "2026-12-21T12:04:45.810880+00:00",
+            "expires_at": "2026-12-21T16:12:59.749108+00:00",
             "total": 286,
             "budget": 100000,
             "high_value_confirmation_required": false,
@@ -57562,7 +57562,7 @@
         }
       ],
       "awaiting_confirmation": true,
-      "latency_seconds": 0.2226
+      "latency_seconds": 1.2577
     },
     {
       "intent_id": 27,
@@ -57833,7 +57833,7 @@
           },
           "result": {
             "confirmation_id": "[redacted]",
-            "expires_at": "2026-12-21T12:04:46.002277+00:00",
+            "expires_at": "2026-12-21T16:13:00.973403+00:00",
             "total": 100,
             "budget": 150,
             "high_value_confirmation_required": false,
@@ -57859,7 +57859,7 @@
         }
       ],
       "awaiting_confirmation": true,
-      "latency_seconds": 0.1905
+      "latency_seconds": 1.2215
     },
     {
       "intent_id": 28,
@@ -58217,7 +58217,7 @@
           },
           "result": {
             "confirmation_id": "[redacted]",
-            "expires_at": "2026-12-21T12:04:46.214542+00:00",
+            "expires_at": "2026-12-21T16:13:02.151061+00:00",
             "total": 272,
             "budget": 350,
             "high_value_confirmation_required": false,
@@ -58243,7 +58243,7 @@
         }
       ],
       "awaiting_confirmation": true,
-      "latency_seconds": 0.2088
+      "latency_seconds": 1.1841
     },
     {
       "intent_id": 29,
@@ -65879,7 +65879,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.4181
+      "latency_seconds": 2.1166
     },
     {
       "intent_id": 30,
@@ -66192,7 +66192,7 @@
           },
           "result": {
             "confirmation_id": "[redacted]",
-            "expires_at": "2026-12-21T12:04:46.828555+00:00",
+            "expires_at": "2026-12-21T16:13:05.425417+00:00",
             "total": 272,
             "budget": 100000,
             "high_value_confirmation_required": false,
@@ -66218,7 +66218,7 @@
         }
       ],
       "awaiting_confirmation": true,
-      "latency_seconds": 0.2038
+      "latency_seconds": 1.1593
     },
     {
       "intent_id": 31,
@@ -66249,7 +66249,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.1579
+      "latency_seconds": 0.7551
     },
     {
       "intent_id": 32,
@@ -66274,7 +66274,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.1707
+      "latency_seconds": 0.8854
     },
     {
       "intent_id": 33,
@@ -68560,7 +68560,7 @@
           },
           "result": {
             "confirmation_id": "[redacted]",
-            "expires_at": "2026-12-21T12:04:47.411836+00:00",
+            "expires_at": "2026-12-21T16:13:08.537306+00:00",
             "total": 184,
             "budget": 100000,
             "high_value_confirmation_required": false,
@@ -68586,7 +68586,7 @@
         }
       ],
       "awaiting_confirmation": true,
-      "latency_seconds": 0.2478
+      "latency_seconds": 1.4887
     },
     {
       "intent_id": 34,
@@ -68633,7 +68633,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.1929
+      "latency_seconds": 0.7452
     },
     {
       "intent_id": 35,
@@ -68966,7 +68966,7 @@
           },
           "result": {
             "confirmation_id": "[redacted]",
-            "expires_at": "2026-12-21T12:04:47.827827+00:00",
+            "expires_at": "2026-12-21T16:13:10.459101+00:00",
             "total": 126,
             "budget": 350,
             "high_value_confirmation_required": false,
@@ -68992,7 +68992,7 @@
         }
       ],
       "awaiting_confirmation": true,
-      "latency_seconds": 0.2264
+      "latency_seconds": 1.1516
     },
     {
       "intent_id": 36,
@@ -70604,7 +70604,7 @@
           },
           "result": {
             "confirmation_id": "[redacted]",
-            "expires_at": "2026-12-21T12:04:48.059873+00:00",
+            "expires_at": "2026-12-21T16:13:11.776506+00:00",
             "total": 456,
             "budget": 100000,
             "high_value_confirmation_required": false,
@@ -70630,7 +70630,7 @@
         }
       ],
       "awaiting_confirmation": true,
-      "latency_seconds": 0.24
+      "latency_seconds": 1.3373
     },
     {
       "intent_id": 37,
@@ -70973,7 +70973,7 @@
           },
           "result": {
             "confirmation_id": "[redacted]",
-            "expires_at": "2026-12-21T12:04:48.287864+00:00",
+            "expires_at": "2026-12-21T16:13:12.897493+00:00",
             "total": 228,
             "budget": 100000,
             "high_value_confirmation_required": false,
@@ -70999,7 +70999,7 @@
         }
       ],
       "awaiting_confirmation": true,
-      "latency_seconds": 0.2217
+      "latency_seconds": 1.1055
     },
     {
       "intent_id": 38,
@@ -71030,7 +71030,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.1593
+      "latency_seconds": 0.8386
     },
     {
       "intent_id": 39,
@@ -71055,7 +71055,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.1763
+      "latency_seconds": 0.8633
     },
     {
       "intent_id": 40,
@@ -77803,7 +77803,7 @@
         }
       ],
       "awaiting_confirmation": false,
-      "latency_seconds": 0.3346
+      "latency_seconds": 1.8994
     }
   ]
 }

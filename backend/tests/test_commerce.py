@@ -23,16 +23,16 @@ def setup_function():
     Base.metadata.create_all(bind=engine)
     root = __import__("pathlib").Path(__file__).resolve().parents[2]
     restaurants, dishes, _ = load_and_validate(root / "data" / "twiggy_genie_v1")
-    wanted_restaurants = {"R001", "R013"}
+    wanted_restaurants = {"R001", "R003", "R013"}
     with SessionLocal() as db:
         db.add_all([Restaurant(**r.model_dump()) for r in restaurants if r.id in wanted_restaurants])
         db.add_all([Dish(**d.model_dump()) for d in dishes if d.restaurant_id in wanted_restaurants])
         db.commit()
 
 
-def token(allergens=None, budget=500, diet="veg"):
+def token(allergens=None, budget=500, diet="veg", city="Bengaluru"):
     result = request("POST", "/api/eval/token", json={"diet": diet, "allergens": allergens or [],
-                                                       "city": "Bengaluru", "budget": budget})
+                                                       "city": city, "budget": budget})
     return result.json()["token"]
 
 
@@ -58,6 +58,22 @@ def test_allergen_closed_restaurant_and_budget_checks():
     assert request("POST", "/api/cart/items", headers=closed_auth, json={"dish_id": "D0301"}).status_code == 409
     small_budget = {"Authorization": f"Bearer {token(budget=200)}"}
     assert request("POST", "/api/cart/items", headers=small_budget, json={"dish_id": "D0001"}).status_code == 409
+
+
+def test_rest_catalogue_and_cart_apply_profile_aliases_and_do_not_relax_diet():
+    milk_profile = {"Authorization": f"Bearer {token(allergens=['milk'], city='Delhi')}"}
+    # The supplied dish is labelled dairy. The alias-aware guard must treat it as milk.
+    menu = request("GET", "/api/restaurants/R003/menu", headers=milk_profile)
+    assert menu.status_code == 200
+    assert "D0053" not in {dish["id"] for dish in menu.json()}
+    assert request("POST", "/api/cart/items", headers=milk_profile,
+                   json={"dish_id": "D0053"}).status_code == 409
+
+    veg_profile = {"Authorization": f"Bearer {token(diet='veg')}"}
+    # An explicit query may narrow the profile but cannot expose non-vegetarian dishes.
+    menu = request("GET", "/api/restaurants/R013/menu?diet=nonveg", headers=veg_profile)
+    assert menu.status_code == 200
+    assert all(dish["veg_type"] == "veg" for dish in menu.json())
 
 
 def test_quantity_change_enforces_budget_and_address_ownership():
