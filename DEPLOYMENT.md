@@ -4,7 +4,7 @@ The repository uses one Vercel Services project. `vercel.json` routes the Vite f
 
 ## Current rollout status (21 December 2026)
 
-The Vercel Services preview build completed successfully after declaring the Python project metadata and runtime dependencies in `backend/pyproject.toml`. The frontend route served the built application. The backend health check has not passed: `DATABASE_URL` is not configured yet, so the app falls back to a local SQLite file, which is not writable in the Vercel function runtime. No production migration or catalogue seed has been run. The Vercel project currently has Vercel Authentication enabled for deployment URLs, so the preview is not a public application URL. Do not report production deployment complete until Supabase is connected and the public verification checklist below passes.
+The Vercel Services production build completed successfully after declaring the Python project metadata and runtime dependencies in `backend/pyproject.toml`. The frontend route served the built application. `DATABASE_URL` is configured in Vercel, but the first Supabase connection failed password authentication; the pooler log showed username `postgres`, so the URI needs to be recopied with the shared pooler username `postgres.<project-ref>`. No production migration or catalogue seed has completed. Vercel Authentication still protects deployment URLs, so the current Vercel URL is not public. Do not report production deployment complete until the database connection and public verification checklist below pass.
 
 ## Free-tier limits
 
@@ -31,6 +31,8 @@ Create a Supabase Free project. In the Supabase **Connect** dialog, copy the **T
 Leave `SIMULATOR_KEY` unset unless the status simulator is intentionally needed. `MCP_RESOURCE_URL`, `MCP_ISSUER_URL`, `AGENT_MCP_URL` and `PUBLIC_BASE_URL` are derived from `VERCEL_URL`; no Vercel deployment URL is hard-coded into the repository. Set any overrides only in Vercel environment settings.
 
 Supabase recommends its shared transaction pooler for serverless connections. The backend detects port 6543, uses SQLAlchemy `NullPool`, requests SSL, and sets psycopg `prepare_threshold=None` because Supavisor transaction mode does not support prepared statements. Use the URI copied from Supabase rather than composing the pooler host or username yourself.
+
+For the shared transaction pooler, Supabase expects a username of `postgres.<project-ref>`. Copy the complete URI from **Connect → Transaction pooler**, replace only the password placeholder, URL-encode reserved password characters, and keep `sslmode=require`. See [Supabase's password authentication troubleshooting](https://supabase.com/kb/troubleshooting/fatal-password-authentication-failed) for the username and encoding rules.
 
 ## Schema and catalogue seed
 
