@@ -4,7 +4,7 @@ The repository uses one Vercel Services project. `vercel.json` routes the Vite f
 
 ## Current rollout status (21 December 2026)
 
-The Vercel Services production build completed successfully after declaring the Python project metadata and runtime dependencies in `backend/pyproject.toml`. The frontend route served the built application. `DATABASE_URL` is configured in Vercel, but the first Supabase connection failed password authentication; the pooler log showed username `postgres`, so the URI needs to be recopied with the shared pooler username `postgres.<project-ref>`. No production migration or catalogue seed has completed. Vercel Authentication still protects deployment URLs, so the current Vercel URL is not public. Do not report production deployment complete until the database connection and public verification checklist below pass.
+The Vercel Services production build completed successfully. A sanitized diagnostic on the latest deployment confirmed that the function reads Production `DATABASE_URL`, parses the shared pooler username `postgres.<project-ref>` on port 6543, and receives `authentication_failed` from a read-only `SELECT 1`. This rules out a stale deployment value and the earlier username-format issue. No production migration or catalogue seed has completed; the stored database password is wrong, outdated, or not URL-encoded correctly. Vercel Authentication still protects deployment URLs, so the current Vercel URL is not public. Do not report production deployment complete until the database connection and public verification checklist below pass.
 
 ## Free-tier limits
 
