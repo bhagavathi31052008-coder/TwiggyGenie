@@ -4,17 +4,17 @@
 
 ```mermaid
 flowchart LR
-  Browser[React + Vite browser] -->|Bearer REST / SSE| API[FastAPI application]
-  Browser -->|Bearer Streamable HTTP| MCP[MCP SDK server at /mcp]
+  Browser[React + Vite browser] -->|same-origin Bearer REST / SSE| API[FastAPI service on Vercel]
+  Browser -->|same-origin Bearer Streamable HTTP| MCP[MCP SDK server at /mcp]
   API -->|authenticated MCP client calls| MCP
   MCP --> Services[Commerce and guardrail services]
   API --> Services
-  Services --> DB[(SQLite local / PostgreSQL deployment)]
+  Services --> DB[(SQLite local / Supabase PostgreSQL transaction pooler)]
   Seed[JSON dataset] -->|Alembic schema + seed script| DB
   API --> Planner[Local planner or optional OpenAI-compatible model]
 ```
 
-The same FastAPI process mounts the official MCP SDK application at `/mcp`; REST paths are handled before the mount. The browser's agent requests go to FastAPI, and the agent invokes the commerce tools through MCP using the caller's bearer token. It does not write commerce tables directly.
+Vercel Services routes `/api`, `/mcp`, health and MCP metadata paths to FastAPI, and other paths to the Vite frontend. The same FastAPI process mounts the official MCP SDK application at `/mcp`; REST paths are handled before the mount. The browser's agent requests go to FastAPI, and the agent invokes commerce tools through MCP using the caller's bearer token. It does not write commerce tables directly.
 
 ## Responsibilities
 
@@ -75,9 +75,9 @@ PostgreSQL row-level security policies are not configured in this version. Isola
 
 ## Technical trade-offs and known limits
 
-- SQLite makes local setup and tests simple; PostgreSQL is intended for deployment. Alembic migrations define the schema. The current test suite validates app-level isolation, not PostgreSQL RLS.
+- SQLite makes local setup and tests simple; Supabase PostgreSQL is intended for deployment. Alembic migrations define the schema. Vercel uses Supabase's transaction pooler with SQLAlchemy `NullPool`, SSL required, and psycopg prepared statements disabled. The current test suite validates app-level isolation, not PostgreSQL RLS.
 - ETA uses Haversine straight-line distance and a documented assumed travel speed of 20 km/h. It is not a traffic-aware route estimate. Without a geocoded delivery address, travel distance is zero and ETA is preparation time.
 - The default agent is deterministic and free but has narrower language coverage than a capable LLM. A provider-compatible model can be configured without changing MCP tools; provider usage cost is not measured.
 - The original dataset has 430 spice level zero values, no qualifying dessert-by-name in Mumbai/Hyderabad, and no chicken biryani in Delhi. Source data remains unchanged. These affect fulfillment and evaluation expectations.
 - The local status simulator is a development/demo mechanism; it is not a real restaurant dispatch integration.
-- Public deployment and long-term availability are not verified or claimed.
+- Vercel Services is currently a beta product. Public deployment and long-term availability are not verified or claimed.

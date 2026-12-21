@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, BadgeCheck, CircleHelp, Clock3, Leaf, LogOut, MapPin, MessageCircle, Plus, ShieldCheck, ShoppingBag, Sparkles, Utensils, X } from 'lucide-react'
 
-const API = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+// Vercel Services routes /api to FastAPI on this same origin. Local Vite uses a dev proxy.
+const API = import.meta.env.VITE_API_URL || ''
 type Profile = { id: number; email: string; diet: string; allergens: string[]; city: string; budget: number }
 type Cart = { items: { dish_id: string; name: string; quantity: number; unit_price: number; line_total: number }[]; total: number; budget: number; within_budget: boolean }
 type Trace = { name: string; arguments: unknown; result: unknown; is_error: boolean }

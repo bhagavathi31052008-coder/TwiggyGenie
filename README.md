@@ -23,7 +23,7 @@ The dataset is unchanged at `data/twiggy_genie_v1`. Its README identifies 120 re
 
 ## Requirements
 
-- Python 3.11
+- Python 3.11 for local development. Vercel's current Python runtime requires Python 3.12 or newer, so production uses Python 3.12.
 - Node.js/npm
 - PostgreSQL for production; SQLite is supported for local development and tests
 - No paid service is required for local operation
@@ -102,11 +102,11 @@ python -m evals.run_evaluation --api http://127.0.0.1:8000 --limit 40 --output e
 
 The evaluation report is written in the backend directory. It contains individual outcomes, tool traces, failure reasons, task success rate, constraint violations, mean tool calls, mean latency and inference cost note. The cost is $0 for the local planner. If using an external model endpoint, actual provider cost is not metered by this runner.
 
-## Deployment preparation
+## Deployment
 
-Use PostgreSQL, HTTPS, a long random JWT secret, a public CORS origin, and set `MCP_RESOURCE_URL`, `MCP_ISSUER_URL`, and `AGENT_MCP_URL` to the deployed service. Apply Alembic migrations before starting. Keep simulator access disabled unless a private random `SIMULATOR_KEY` is configured. Deployment must be performed and availability through 31 January 2027 monitored; this repository does not include a deployed URL or claim that persistence window is met.
+The deployment target uses Vercel Services for the Vite frontend and FastAPI/MCP backend on one origin, and Supabase PostgreSQL through its shared transaction pooler. See [DEPLOYMENT.md](DEPLOYMENT.md). Production routes `/api` and `/mcp` to FastAPI; all other paths reach the frontend. The backend derives the MCP issuer/resource origin from Vercel's deployment URL. It is not deployed until a Supabase project is provisioned, secrets are configured, migrations and seed are run, and live API/MCP flows pass.
 
-No cloud account or paid service is configured. Do not expose a demo database with evaluation/user data.
+Only Vercel Hobby and Supabase Free are intended. Supabase Free can pause an inactive database after a week; free-tier limits do not guarantee uninterrupted availability through 31 January 2027. Do not enable paid plans.
 
 ## AI usage log
 

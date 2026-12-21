@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -28,8 +29,11 @@ def get_settings() -> Settings:
     settings = Settings()
     if len(settings.jwt_secret) < 32:
         raise RuntimeError("JWT_SECRET must be configured with at least 32 characters")
-    if settings.public_base_url:
-        origin = settings.public_base_url.rstrip("/")
+    public_base_url = settings.public_base_url.strip()
+    if not public_base_url and os.getenv("VERCEL_URL"):
+        public_base_url = "https://" + os.environ["VERCEL_URL"].strip().rstrip("/")
+    if public_base_url:
+        origin = public_base_url.rstrip("/")
         if settings.mcp_issuer_url == "http://localhost:8000":
             settings.mcp_issuer_url = origin
         if settings.mcp_resource_url == "http://localhost:8000/mcp":
