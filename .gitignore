@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+web/node_modules/
+web/dist/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+*.pyc
+.local_jwt_secret
+.venv/
+*.db
+backend/eval_25_report.json
