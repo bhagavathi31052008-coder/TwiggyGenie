@@ -2,6 +2,10 @@
 
 The repository uses one Vercel Services project. `vercel.json` routes the Vite frontend and FastAPI/MCP backend on one origin. Supabase PostgreSQL is accessed only by the backend through its shared transaction pooler. No Supabase key is exposed to the browser.
 
+## Current rollout status (21 December 2026)
+
+The Vercel Services preview build completed successfully after declaring the Python project metadata and runtime dependencies in `backend/pyproject.toml`. The frontend route served the built application. The backend health check has not passed: `DATABASE_URL` is not configured yet, so the app falls back to a local SQLite file, which is not writable in the Vercel function runtime. No production migration or catalogue seed has been run. The Vercel project currently has Vercel Authentication enabled for deployment URLs, so the preview is not a public application URL. Do not report production deployment complete until Supabase is connected and the public verification checklist below passes.
+
 ## Free-tier limits
 
 - Vercel Services are currently in beta on all plans. Vercel Hobby is free; Python Functions have a 300 second maximum duration. Keep usage within Hobby quotas.
