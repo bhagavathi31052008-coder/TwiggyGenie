@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
+import os
 from typing import Annotated
+from urllib.parse import urlsplit
 
 import jwt
 from fastapi import HTTPException
@@ -7,6 +9,7 @@ from mcp.server import MCPServer
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import AccessToken, TokenVerifier
 from mcp.server.auth.settings import AuthSettings
+from mcp.server.transport_security import TransportSecuritySettings
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import AnyHttpUrl, BaseModel, Field
 from sqlalchemy import select
@@ -313,4 +316,25 @@ def cancel_order(order: OrderInput) -> OrderResult:
     return _invoke(work)
 
 
-mcp_app = mcp.streamable_http_app(streamable_http_path="/mcp", stateless_http=True, json_response=True)
+def _transport_security() -> TransportSecuritySettings:
+    allowed_hosts = {"localhost:*", "127.0.0.1:*", "[::1]:*"}
+    allowed_origins = {origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()}
+    candidates = (
+        settings.public_base_url,
+        settings.mcp_resource_url,
+        os.getenv("VERCEL_URL", ""),
+        os.getenv("VERCEL_PROJECT_PRODUCTION_URL", ""),
+    )
+    for candidate in candidates:
+        if not candidate:
+            continue
+        parsed = urlsplit(candidate if "://" in candidate else f"https://{candidate}")
+        if parsed.netloc:
+            allowed_hosts.add(parsed.netloc)
+            allowed_origins.add(f"{parsed.scheme}://{parsed.netloc}")
+    return TransportSecuritySettings(allowed_hosts=sorted(allowed_hosts),
+                                     allowed_origins=sorted(allowed_origins))
+
+
+mcp_app = mcp.streamable_http_app(streamable_http_path="/mcp", stateless_http=True, json_response=True,
+                                  transport_security=_transport_security())

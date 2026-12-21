@@ -4,7 +4,9 @@ The repository uses one Vercel Services project. `vercel.json` routes the Vite f
 
 ## Current rollout status (21 December 2026)
 
-The Vercel Services production build completed successfully. A sanitized diagnostic on the latest deployment confirmed that the function reads Production `DATABASE_URL`, parses the shared pooler username `postgres.<project-ref>` on port 6543, and receives `authentication_failed` from a read-only `SELECT 1`. This rules out a stale deployment value and the earlier username-format issue. No production migration or catalogue seed has completed; the stored database password is wrong, outdated, or not URL-encoded correctly. Vercel Authentication still protects deployment URLs, so the current Vercel URL is not public. Do not report production deployment complete until the database connection and public verification checklist below pass.
+Production is deployed at `https://twiggy-genie-psi.vercel.app`. On 21 December 2026, `GET /health` returned `{"status":"ok"}` against Supabase. Alembic upgraded the schema and the seed operation completed with 120 restaurants, 3,000 dishes and 40 intents. The original dataset was not modified. Live checks passed for `/api/eval/token`, authenticated REST restaurant search (20 results), MCP protected-resource metadata, the exact eight MCP tools, MCP restaurant search, cart add/view, and order preview. An invalid MCP `place_order` confirmation was rejected; no order was placed. The backend suite passed 9 tests. The temporary bootstrap route and secret were removed.
+
+Vercel Authentication still protects deployment URLs, so the `vercel.app` URL is not publicly accessible without Vercel authentication. The deployment is Ready, but public access requires disabling project-wide Deployment Protection or using a custom domain. Do not report public access until that is resolved.
 
 ## Free-tier limits
 
@@ -14,7 +16,7 @@ The Vercel Services production build completed successfully. A sanitized diagnos
 
 ## Project settings
 
-Import `bhagavathi31052008-coder/TwiggyGenie` in Vercel and use the repository root. Vercel reads the root `vercel.json` Services config. Enable Vercel system environment variables so the backend receives `VERCEL_URL`; the app uses it to set MCP issuer/resource URLs and its internal MCP client URL.
+Import `bhagavathi31052008-coder/TwiggyGenie` in Vercel and use the repository root. Vercel reads the root `vercel.json` Services config. Enable Vercel system environment variables so the backend receives `VERCEL_URL` and `VERCEL_PROJECT_PRODUCTION_URL`; Production uses the stable project domain for MCP resource URLs and allows exact current-deployment and project-production hosts while keeping MCP DNS-rebinding checks enabled.
 
 Create a Supabase Free project. In the Supabase **Connect** dialog, copy the **Transaction pooler** URI (port 6543). Configure these variables in the Vercel project for Production:
 

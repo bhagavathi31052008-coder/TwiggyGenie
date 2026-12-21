@@ -52,7 +52,7 @@ Signup or `/api/eval/token` creates a user and returns a signed HS256 JWT. Login
 
 ## MCP request flow
 
-The browser calls `/api/agent/chat`; the backend opens an official Streamable HTTP MCP client session to `AGENT_MCP_URL` and forwards the user's bearer token. The MCP server validates the token and calls shared commerce services. The agent returns a trace containing tool names, arguments, results and errors. Direct MCP clients call `/mcp` with the same user token.
+The browser calls `/api/agent/chat`; the backend opens an official Streamable HTTP MCP client session to `AGENT_MCP_URL` and forwards the user's bearer token. The MCP server validates the token and calls shared commerce services. The agent returns a trace containing tool names, arguments, results and errors. Direct MCP clients call `/mcp` with the same user token. In Vercel Production, `VERCEL_PROJECT_PRODUCTION_URL` supplies the stable resource origin; `VERCEL_URL` identifies the active deployment. The official SDK transport keeps DNS-rebinding protection enabled and allows those exact hosts plus configured MCP origins.
 
 ## Order confirmation flow
 

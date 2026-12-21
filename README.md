@@ -104,7 +104,7 @@ The evaluation report is written in the backend directory. It contains individua
 
 ## Deployment
 
-The deployment target uses Vercel Services for the Vite frontend and FastAPI/MCP backend on one origin, and Supabase PostgreSQL through its shared transaction pooler. See [DEPLOYMENT.md](DEPLOYMENT.md). Production routes `/api` and `/mcp` to FastAPI; all other paths reach the frontend. The backend derives the MCP issuer/resource origin from Vercel's deployment URL. It is not deployed until a Supabase project is provisioned, secrets are configured, migrations and seed are run, and live API/MCP flows pass.
+Production is deployed at `https://twiggy-genie-psi.vercel.app` using Vercel Services and Supabase PostgreSQL. Health, evaluation-token issuance, authenticated catalogue search, MCP metadata, all eight MCP tools, cart and preview flows have been verified; see [DEPLOYMENT.md](DEPLOYMENT.md) for actual results. Vercel Authentication still protects the `vercel.app` deployment URL, so it is not yet publicly accessible without Vercel authentication.
 
 Only Vercel Hobby and Supabase Free are intended. Supabase Free can pause an inactive database after a week; free-tier limits do not guarantee uninterrupted availability through 31 January 2027. Do not enable paid plans.
 

@@ -30,7 +30,9 @@ def get_settings() -> Settings:
     if len(settings.jwt_secret) < 32:
         raise RuntimeError("JWT_SECRET must be configured with at least 32 characters")
     public_base_url = settings.public_base_url.strip()
-    if not public_base_url and os.getenv("VERCEL_URL"):
+    if not public_base_url and os.getenv("VERCEL_ENV") == "production" and os.getenv("VERCEL_PROJECT_PRODUCTION_URL"):
+        public_base_url = "https://" + os.environ["VERCEL_PROJECT_PRODUCTION_URL"].strip().rstrip("/")
+    elif not public_base_url and os.getenv("VERCEL_URL"):
         public_base_url = "https://" + os.environ["VERCEL_URL"].strip().rstrip("/")
     if public_base_url:
         origin = public_base_url.rstrip("/")
