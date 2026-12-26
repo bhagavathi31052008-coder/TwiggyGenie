@@ -15,7 +15,9 @@ router = APIRouter(prefix="/api", tags=["authentication and profile"])
 
 def user_response(user: User) -> UserOut:
     return UserOut(id=user.id, email=user.email, diet=user.diet, allergens=user.allergens,
-                   city=user.city, budget=user.budget, addresses=user.addresses)
+                   city=user.city, budget=user.budget, personalization_enabled=user.personalization_enabled,
+                   favorite_cuisines=user.favorite_cuisines if user.personalization_enabled else [],
+                   addresses=user.addresses)
 
 
 @router.post("/auth/signup", status_code=status.HTTP_201_CREATED)
@@ -54,6 +56,10 @@ def update_profile(payload: ProfileIn, user: User = Depends(current_user), db: S
         raise HTTPException(422, "diet must be veg, jain, eggetarian or nonveg")
     if "allergens" in updates:
         updates["allergens"] = sorted(set(a.strip().lower() for a in updates["allergens"] if a.strip()))
+    if "favorite_cuisines" in updates:
+        updates["favorite_cuisines"] = sorted(set(x.strip()[:80] for x in updates["favorite_cuisines"] if x.strip()))
+    if updates.get("personalization_enabled") is False:
+        updates["favorite_cuisines"] = []
     for field, value in updates.items():
         setattr(user, field, value)
     db.commit()

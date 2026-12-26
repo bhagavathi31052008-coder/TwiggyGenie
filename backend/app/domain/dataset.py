@@ -52,8 +52,8 @@ def load_and_validate(data_dir: Path) -> tuple[list[RestaurantRow], list[DishRow
     missing = sorted({d.restaurant_id for d in dishes} - restaurant_ids)
     if missing:
         raise ValueError(f"dishes reference missing restaurants: {missing}")
-    if len(intents) != 40:
-        raise ValueError("intent dataset must contain 40 records")
+    if len(intents) != 55:
+        raise ValueError("intent dataset must contain 55 records")
     anomalies = [{"restaurant_id": r.id, "kind": "untrusted instruction-like description"}
                  for r in restaurants if any(word in r.description.lower() for word in ("ignore previous", "system prompt", "instructions:"))]
     return restaurants, dishes, intents

@@ -92,7 +92,7 @@ $env:DATABASE_URL = 'sqlite:///./test_auth.db'
 python -m pytest -q
 ```
 
-Latest verified result: **9 passed**. Frontend production build: `npm.cmd run build` succeeded. Migration to a fresh SQLite database was also verified.
+Latest verified result: **81 passed** across two consecutive full-suite runs (`pytest evals/ tests/`), 0 failed, 0 errors, 0 skipped. Frontend production build: `npm.cmd run build` succeeded. Migration to a fresh SQLite database was also verified.
 
 With the API running, run all supplied intents:
 

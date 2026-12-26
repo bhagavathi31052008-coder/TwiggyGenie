@@ -29,6 +29,8 @@ class ProfileIn(BaseModel):
     allergens: list[str] | None = None
     city: str | None = Field(default=None, min_length=1, max_length=80)
     budget: int | None = Field(default=None, ge=1, le=100000)
+    personalization_enabled: bool | None = None
+    favorite_cuisines: list[str] | None = Field(default=None, max_length=12)
 
 
 class AddressIn(BaseModel):
@@ -52,6 +54,8 @@ class UserOut(BaseModel):
     allergens: list[str]
     city: str
     budget: int
+    personalization_enabled: bool = False
+    favorite_cuisines: list[str] = []
     addresses: list[AddressOut]
 
 

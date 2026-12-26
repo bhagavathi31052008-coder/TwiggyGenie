@@ -42,6 +42,12 @@ def test_signup_login_profile_and_address_are_authenticated():
     assert login.status_code == 200
     headers = {"Authorization": f"Bearer {token}"}
     assert request("PATCH", "/api/profile", headers=headers, json={"budget": 600}).json()["budget"] == 600
+    remembered = request("PATCH", "/api/profile", headers=headers,
+                         json={"personalization_enabled": True, "favorite_cuisines": ["Italian", "Italian"]})
+    assert remembered.json()["personalization_enabled"] is True
+    assert remembered.json()["favorite_cuisines"] == ["Italian"]
+    forgotten = request("PATCH", "/api/profile", headers=headers, json={"personalization_enabled": False})
+    assert forgotten.json()["favorite_cuisines"] == []
     address = request("POST", "/api/addresses", headers=headers, json={"line": "12 Main Road", "city": "Pune", "is_default": True})
     assert address.status_code == 201
     assert request("GET", "/api/addresses", headers=headers).json()[0]["city"] == "Pune"

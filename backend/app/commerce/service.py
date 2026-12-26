@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -46,10 +47,17 @@ def dish_violations(user: User, dish: Dish, additional_allergens: list[str] | No
 
 def get_cart(db: Session, user: User) -> Cart:
     cart = db.scalar(select(Cart).where(Cart.user_id == user.id))
-    if cart is None:
-        cart = Cart(user_id=user.id)
-        db.add(cart)
+    if cart is not None:
+        return cart
+    cart = Cart(user_id=user.id)
+    db.add(cart)
+    try:
         db.flush()
+    except IntegrityError:
+        db.rollback()
+        cart = db.scalar(select(Cart).where(Cart.user_id == user.id))
+        if cart is None:
+            raise
     return cart
 
 
@@ -108,19 +116,25 @@ def cart_view(db: Session, user: User, cart: Cart) -> dict:
     return {"items": [{"dish_id": d.id, "name": d.name, "restaurant_id": r.id, "restaurant": r.name,
                        "quantity": item.quantity, "unit_price": d.price, "line_total": d.price * item.quantity}
                       for item, d, r in rows], "total": total, "budget": user.budget,
-            "within_budget": total <= user.budget, "delivery_city": user.city}
+            "within_budget": total <= user.budget, "delivery_city": user.city,
+            "delivery_address_id": cart.delivery_address_id}
 
 
 def make_preview(db: Session, user: User, cart: Cart, address_id: int | None):
-    address = None
-    if address_id is not None:
-        address = db.scalar(select(Address).where(Address.id == address_id, Address.user_id == user.id))
-        if address is None:
-            raise HTTPException(404, "Delivery address not found")
+    # Resolve the delivery address: explicit payload first, then the cart's saved address.
+    if address_id is None:
+        address_id = cart.delivery_address_id
+    if address_id is None:
+        raise HTTPException(409, "A delivery address is required before previewing an order")
+    address = db.scalar(select(Address).where(Address.id == address_id, Address.user_id == user.id))
+    if address is None:
+        raise HTTPException(404, "Delivery address not found")
+    if not address.line or not address.line.strip() or not address.city or not address.city.strip():
+        raise HTTPException(409, "Delivery address is incomplete; provide street and city")
     rows, restaurant, total = checked_cart(db, user, cart)
     dishes = [dish for _, dish, _ in rows]
-    delivery_snapshot = ({"id": address.id, "label": address.label, "line": address.line, "city": address.city,
-                          "lat": address.lat, "lng": address.lng} if address else {"city": user.city})
+    delivery_snapshot = {"id": address.id, "label": address.label, "line": address.line,
+                         "city": address.city, "lat": address.lat, "lng": address.lng}
     digest = cart_digest(rows, address_id, delivery_snapshot)
     invalidate_confirmation(db, cart.id)
     confirmation_id = secrets.token_urlsafe(32)

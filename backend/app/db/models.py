@@ -19,6 +19,8 @@ class User(Base):
     allergens: Mapped[list] = mapped_column(JSON, default=list)
     city: Mapped[str] = mapped_column(String(80))
     budget: Mapped[int] = mapped_column(Integer, default=500)
+    personalization_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    favorite_cuisines: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     is_evaluation: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     addresses: Mapped[list["Address"]] = relationship(back_populates="user", cascade="all, delete-orphan")
