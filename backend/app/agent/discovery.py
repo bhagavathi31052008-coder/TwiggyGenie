@@ -165,6 +165,8 @@ def _why(c: dict, intent: Intent) -> str:
     if intent.cuisine and c["cuisine"].casefold() == intent.cuisine.casefold():
         parts.append(c["cuisine"])
     parts.append(f"rated {c['rating']:g}")
+    allergens = ", ".join(c.get("allergens", [])) or "none"
+    parts.append(f"allergens: {allergens}")
     return " · ".join(parts)
 
 
@@ -193,6 +195,8 @@ def _format_recs(recs: list[dict], intent: Intent, user, intro: str | None = Non
         if len(desc) > 160:
             desc = desc[:157].rstrip() + "..."
         line = f"{i}. **{c['name']}** — {c['restaurant']} ({c['cuisine']}), ₹{c['price']}, spice {c['spice_level']}, rated {c['rating']:g}"
+        allergens = ", ".join(c.get("allergens", [])) or "none listed"
+        line += f"\n   Allergens: {allergens}"
         if desc:
             line += f"\n   _{desc}_"
         line += f"\n   Why it matches: {_why(c, intent)}"

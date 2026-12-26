@@ -141,18 +141,44 @@ async def _local_plan(mcp_client: Client, text: str, pending_id: str | None,
     intent = intent_mod.parse_intent(text, user, db)
     lower = text.casefold()
     if prior_recs and re.search(r"\badd\b", lower) and ("second" in lower or "first" in lower or "third" in lower or "that" in lower or "it" in lower):
-        idx = 1 if "second" in lower else (0 if "first" in lower else (2 if "third" in lower else len(prior_recs)-1))
-        if idx >= len(prior_recs):
-            return "I don't have that recommendation. Please ask me to suggest options first.", False
-        rec = prior_recs[idx]
-        value, error = await _call(mcp_client, "add_to_cart", {"item": {"dish_id": rec["dish_id"], "quantity": 1, "exclude_allergens": []}}, trace)
-        if error:
-            return f"I couldn't add {rec['name']}: {value}", False
-        view, _ = await _call(mcp_client, "view_cart", {}, trace)
-        item = next((i for i in view.get("items", []) if i["dish_id"] == rec["dish_id"]), None)
-        if item is None:
-            return "I couldn't verify the cart update. Please refresh your cart.", False
-        return f"Added {item['name']} to your cart (qty {item['quantity']}). Cart total is ₹{view['total']}.", False
+        if "first" in lower:
+            idx = 0
+        elif "second" in lower:
+            idx = 1
+        elif "third" in lower:
+            idx = 2
+        else:
+            idx = None
+        if idx is not None:
+            if idx >= len(prior_recs):
+                return "I don't have that recommendation. Please ask me to suggest options first.", False
+            rec = prior_recs[idx]
+            value, error = await _call(mcp_client, "add_to_cart", {"item": {"dish_id": rec["dish_id"], "quantity": 1, "exclude_allergens": []}}, trace)
+            if error:
+                return f"I couldn't add {rec['name']}: {value}", False
+            view, _ = await _call(mcp_client, "view_cart", {}, trace)
+            item = next((i for i in view.get("items", []) if i["dish_id"] == rec["dish_id"]), None)
+            if item is None:
+                return "I couldn't verify the cart update. Please refresh your cart.", False
+            allergens = ", ".join(rec.get("allergens", [])) or "none listed"
+            return f"Added {item['name']} to your cart (qty {item['quantity']}). Cart total is ₹{view['total']}. Allergens: {allergens}.", False
+        if len(prior_recs) == 1:
+            rec = prior_recs[0]
+            value, error = await _call(mcp_client, "add_to_cart", {"item": {"dish_id": rec["dish_id"], "quantity": 1, "exclude_allergens": []}}, trace)
+            if error:
+                return f"I couldn't add {rec['name']}: {value}", False
+            view, _ = await _call(mcp_client, "view_cart", {}, trace)
+            item = next((i for i in view.get("items", []) if i["dish_id"] == rec["dish_id"]), None)
+            if item is None:
+                return "I couldn't verify the cart update. Please refresh your cart.", False
+            allergens = ", ".join(rec.get("allergens", [])) or "none listed"
+            return f"Added {item['name']} to your cart (qty {item['quantity']}). Cart total is ₹{view['total']}. Allergens: {allergens}.", False
+        # Ambiguous: ask for a numbered clarification instead of silently picking one.
+        lines = ["Which dish would you like me to add? Reply with a number:"]
+        for i, c in enumerate(prior_recs, 1):
+            allergens = ", ".join(c.get("allergens", [])) or "none listed"
+            lines.append(f"{i}. **{c['name']}** — {c['restaurant']} — ₹{c['price']} (Allergens: {allergens})")
+        return "\n".join(lines), False
     if prior_recs and any(w in lower for w in ("better", "difference", "compare", "choose", "which would")):
         a, b = prior_recs[0], prior_recs[1] if len(prior_recs) > 1 else prior_recs[0]
         if a is b:
