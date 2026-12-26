@@ -1055,3 +1055,110 @@ async def test_multi_turn_cart_and_context(monkeypatch, mcp_session_manager):
                                   json={"message": "Clear my cart.", "conversation_id": cid})
         assert clear.status_code == 200
         cart = await client.get("/api/cart", headers=headers)
+
+@pytest.mark.anyio
+async def test_allergen_inquiry_prior_context(monkeypatch, mcp_session_manager):
+    real_client = httpx2.AsyncClient
+    def in_process_http_client(**kwargs):
+        return real_client(transport=httpx2.ASGITransport(app=app, client=("127.0.0.1", 8000)), **kwargs)
+    monkeypatch.setattr("app.agent.routes.httpx2.AsyncClient", in_process_http_client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:8000") as client:
+        auth = await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 1000})
+        headers = {"Authorization": f"Bearer {auth.json()['token']}"}
+        first = await client.post("/api/agent/chat", headers=headers, json={"message": "Suggest 3 vegetarian dishes under \u20b9300 in Bengaluru."})
+        cid = first.json()["conversation_id"]
+        q = await client.post("/api/agent/chat", headers=headers, json={"message": "Which dishes contain peanuts?", "conversation_id": cid})
+        assert q.status_code == 200
+        assert "contain" in q.json()["reply"].casefold() or "No dishes" in q.json()["reply"]
+
+@pytest.mark.anyio
+async def test_allergen_inclusion_no_match_no_add(monkeypatch, mcp_session_manager):
+    real_client = httpx2.AsyncClient
+    def in_process_http_client(**kwargs):
+        return real_client(transport=httpx2.ASGITransport(app=app, client=("127.0.0.1", 8000)), **kwargs)
+    monkeypatch.setattr("app.agent.routes.httpx2.AsyncClient", in_process_http_client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:8000") as client:
+        auth = await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 1000})
+        headers = {"Authorization": f"Bearer {auth.json()['token']}"}
+        first = await client.post("/api/agent/chat", headers=headers, json={"message": "Suggest 3 vegetarian dishes under \u20b9300 in Bengaluru."})
+        cid = first.json()["conversation_id"]
+        inc = await client.post("/api/agent/chat", headers=headers, json={"message": "I want a dosa dish with peanut.", "conversation_id": cid})
+        assert inc.status_code == 200
+        assert not any(c["name"] == "add_to_cart" for c in inc.json()["tool_calls"])
+        assert "couldn't find" in inc.json()["reply"].casefold() or "no dish" in inc.json()["reply"].casefold()
+
+@pytest.mark.anyio
+async def test_allergen_exclusion_filters(monkeypatch, mcp_session_manager):
+    real_client = httpx2.AsyncClient
+    def in_process_http_client(**kwargs):
+        return real_client(transport=httpx2.ASGITransport(app=app, client=("127.0.0.1", 8000)), **kwargs)
+    monkeypatch.setattr("app.agent.routes.httpx2.AsyncClient", in_process_http_client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:8000") as client:
+        auth = await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 1000})
+        headers = {"Authorization": f"Bearer {auth.json()['token']}"}
+        first = await client.post("/api/agent/chat", headers=headers, json={"message": "Find vegetarian restaurants in Bengaluru under \u20b9300."})
+        cid = first.json()["conversation_id"]
+        second = await client.post("/api/agent/chat", headers=headers, json={"message": "Show me the menu for Chaat Hub 1.", "conversation_id": cid})
+        third = await client.post("/api/agent/chat", headers=headers, json={"message": "I want dosa without peanuts.", "conversation_id": cid})
+        assert third.status_code == 200
+
+@pytest.mark.anyio
+async def test_short_followup_no_cross_restaurant(monkeypatch, mcp_session_manager):
+    real_client = httpx2.AsyncClient
+    def in_process_http_client(**kwargs):
+        return real_client(transport=httpx2.ASGITransport(app=app, client=("127.0.0.1", 8000)), **kwargs)
+    monkeypatch.setattr("app.agent.routes.httpx2.AsyncClient", in_process_http_client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:8000") as client:
+        auth = await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 1000})
+        headers = {"Authorization": f"Bearer {auth.json()['token']}"}
+        first = await client.post("/api/agent/chat", headers=headers, json={"message": "Suggest 3 vegetarian dishes under \u20b9300 in Bengaluru."})
+        cid = first.json()["conversation_id"]
+        short = await client.post("/api/agent/chat", headers=headers, json={"message": "Dosa.", "conversation_id": cid})
+        assert short.status_code == 200
+        # Should not silently search unrelated restaurants
+        assert not any(c["name"] == "search_restaurants" for c in short.json()["tool_calls"]) or "search other restaurants" in short.json()["reply"].casefold() or "couldn't find" in short.json()["reply"].casefold()
+
+@pytest.mark.anyio
+async def test_short_followup_no_prior_context(monkeypatch, mcp_session_manager):
+    real_client = httpx2.AsyncClient
+    def in_process_http_client(**kwargs):
+        return real_client(transport=httpx2.ASGITransport(app=app, client=("127.0.0.1", 8000)), **kwargs)
+    monkeypatch.setattr("app.agent.routes.httpx2.AsyncClient", in_process_http_client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:8000") as client:
+        auth = await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 1000})
+        headers = {"Authorization": f"Bearer {auth.json()['token']}"}
+        resp = await client.post("/api/agent/chat", headers=headers, json={"message": "Dosa."})
+        assert resp.status_code == 200
+
+@pytest.mark.anyio
+async def test_preview_without_address_asks(monkeypatch, mcp_session_manager):
+    real_client = httpx2.AsyncClient
+    def in_process_http_client(**kwargs):
+        return real_client(transport=httpx2.ASGITransport(app=app, client=("127.0.0.1", 8000)), **kwargs)
+    monkeypatch.setattr("app.agent.routes.httpx2.AsyncClient", in_process_http_client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:8000") as client:
+        auth = await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 1000})
+        headers = {"Authorization": f"Bearer {auth.json()['token']}"}
+        first = await client.post("/api/agent/chat", headers=headers, json={"message": "Suggest 3 vegetarian dishes under \u20b9300 in Bengaluru."})
+        cid = first.json()["conversation_id"]
+        prev = await client.post("/api/agent/chat", headers=headers, json={"message": "Preview my order.", "conversation_id": cid})
+        assert prev.status_code == 200
+        assert "address" in prev.json()["reply"].lower()
+        assert not any(c["name"] == "preview_order" for c in prev.json()["tool_calls"])
+
+@pytest.mark.anyio
+async def test_preview_with_address_works(monkeypatch, mcp_session_manager):
+    real_client = httpx2.AsyncClient
+    def in_process_http_client(**kwargs):
+        return real_client(transport=httpx2.ASGITransport(app=app, client=("127.0.0.1", 8000)), **kwargs)
+    monkeypatch.setattr("app.agent.routes.httpx2.AsyncClient", in_process_http_client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:8000") as client:
+        auth = await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 1000})
+        headers = {"Authorization": f"Bearer {auth.json()['token']}"}
+        addr = await client.post("/api/addresses", headers=headers, json={"line": "12 Main Road", "city": "Bengaluru", "is_default": True})
+        await client.put("/api/cart/address", headers=headers, json={"address_id": addr.json()["id"]})
+        first = await client.post("/api/agent/chat", headers=headers, json={"message": "Order idli under 400"})
+        cid = first.json()["conversation_id"]
+        prev = await client.post("/api/agent/chat", headers=headers, json={"message": "preview my cart", "conversation_id": cid})
+        assert prev.status_code == 200
+        assert prev.json()["awaiting_confirmation"] is True

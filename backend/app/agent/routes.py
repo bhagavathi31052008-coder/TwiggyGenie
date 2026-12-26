@@ -110,6 +110,20 @@ def _price_limit(text: str):
 
 def _mentioned_allergens(text: str) -> list[str]:
     lower = text.casefold()
+    exclusion_markers = ("without", "avoid", "allergy", "allergic", "free", "no ")
+    if any(m in lower for m in exclusion_markers):
+        return [allergen for allergen in ("peanut", "tree_nut", "dairy", "milk", "gluten", "soy", "shellfish", "egg", "sesame")
+                if re.search(rf"\b{re.escape(allergen.replace('_', ' '))}s?\b", lower)]
+    if re.search(r"\b(contain|contains|with)\b", lower):
+        return []
+    return [allergen for allergen in ("peanut", "tree_nut", "dairy", "milk", "gluten", "soy", "shellfish", "egg", "sesame")
+            if re.search(rf"\b{re.escape(allergen.replace('_', ' '))}s?\b", lower)]
+
+
+def _included_allergens(text: str) -> list[str]:
+    lower = text.casefold()
+    if not re.search(r"\b(contain|contains|with)\b", lower):
+        return []
     return [allergen for allergen in ("peanut", "tree_nut", "dairy", "milk", "gluten", "soy", "shellfish", "egg", "sesame")
             if re.search(rf"\b{re.escape(allergen.replace('_', ' '))}s?\b", lower)]
 
@@ -179,6 +193,29 @@ async def _local_plan(mcp_client: Client, text: str, pending_id: str | None,
             allergens = ", ".join(c.get("allergens", [])) or "none listed"
             lines.append(f"{i}. **{c['name']}** — {c['restaurant']} — ₹{c['price']} (Allergens: {allergens})")
         return "\n".join(lines), False
+    if prior_recs and re.search(r"\b(contain|contains|which)\b", lower) and _included_allergens(text):
+        allergens = _included_allergens(text)
+        matches = [c for c in prior_recs if any(a in [x.lower() for x in c.get("allergens", [])] for a in allergens)]
+        if matches:
+            lines = ["Dishes containing " + ", ".join(allergens) + ":"]
+            for c in matches:
+                lines.append(f"- **{c['name']}** — {c['restaurant']} — ₹{c['price']} (Allergens: {', '.join(c.get('allergens', [])) or 'none listed'})")
+            return "\n".join(lines), False
+        return f"No dishes in the current menu context contain {', '.join(allergens)}.", False
+    if prior_recs and len(text.split()) <= 3 and not intent.list_verb and not intent.order_verb and "make" not in lower and "remove" not in lower and "clear" not in lower and "preview" not in lower:
+        token = text.strip().casefold().rstrip(".")
+        matches = [c for c in prior_recs if token in c["name"].casefold()]
+        if matches:
+            lines = [f"Matching dishes from your earlier suggestions:"]
+            for c in matches:
+                allergens = ", ".join(c.get("allergens", [])) or "none listed"
+                lines.append(f"- **{c['name']}** — {c['restaurant']} — ₹{c['price']} (Allergens: {allergens})")
+            return "\n".join(lines), False
+        # No match in prior context: do not silently search unrelated restaurants.
+        restaurants = {c.get("restaurant") for c in prior_recs}
+        return (f"I couldn't find a dish matching '{token}' in your previous menu "
+                f"({', '.join(sorted(r for r in restaurants if r))}). "
+                f"Would you like me to search other restaurants?"), False
     if prior_recs and any(w in lower for w in ("better", "difference", "compare", "choose", "which would")):
         a, b = prior_recs[0], prior_recs[1] if len(prior_recs) > 1 else prior_recs[0]
         if a is b:
@@ -295,7 +332,7 @@ async def _local_plan(mcp_client: Client, text: str, pending_id: str | None,
         return "Hi! I can help you find food, check allergies or manage your cart. What are you looking for?", False
     if not prior_recs and re.search(r"\b(thanks|thank you)\b", lower):
         return "You're welcome! Anything else I can help with?", False
-    if not pending_id and len(text.split()) <= 3 and not (intent.list_verb or intent.order_verb or intent.reference) \
+    if not prior_recs and not pending_id and len(text.split()) <= 3 and not (intent.list_verb or intent.order_verb or intent.reference) \
             and not any(w in lower for w in ("preview", "review", "show order", "make", "remove", "clear")):
         return "Sure — are you looking for a dish to eat now, something specific to add, or something to manage in your cart?", False
     if intent.list_verb or intent.wants_restaurants or intent.reference == "more":
@@ -310,6 +347,10 @@ async def _local_plan(mcp_client: Client, text: str, pending_id: str | None,
             return "This total is above ₹2,000. Review the amount and reply 'confirm high value' to place it.", True
         return ("I placed your order." if not error else f"I couldn't place it: {value}"), False
     if any(word in lower for word in ("preview", "review order", "show order")):
+        if db is not None and user is not None:
+            addr = db.scalar(select(Address).where(Address.user_id == user.id))
+            if addr is None:
+                return "Please provide a delivery address (with location) before I can prepare an order preview.", False
         value, error = await _call(mcp_client, "preview_order", {"address": {}}, trace)
         if error:
             return f"I couldn't prepare a preview: {value}", False
@@ -336,7 +377,7 @@ async def _local_plan(mcp_client: Client, text: str, pending_id: str | None,
             return f"Order {value['order_id']} is {status}. There is no remaining delivery ETA.", False
         eta_text = f" The current estimated delivery time is about {eta} minutes." if eta is not None else ""
         return f"Order {value['order_id']} is {status}.{eta_text}", False
-    if not any(word in lower for word in ("order", "add", "want", "get me", "find", "looking for", "swap", "make it",
+    if not prior_recs and not any(word in lower for word in ("order", "add", "want", "get me", "find", "looking for", "swap", "make it",
                                            "dessert", "dinner", "lunch", "breakfast", "chinese", "italian", "mexican",
                                            "jain", "vegetarian", "vegan", "under", "for two", "for three", "for four",
                                            "fried rice", "biryani", "prawn", "paneer", "egg", "curry", "spicy")):
@@ -472,6 +513,9 @@ async def _local_plan(mcp_client: Client, text: str, pending_id: str | None,
         ranked = sorted(menu, key=lambda d: (sum(t in d["name"].casefold() for t in terms),
                                              d["spice_level"] if "spicy" in lower else 0, -d["price"]), reverse=True)
         matching = [d for d in ranked if not terms or all(t in d["name"].casefold() for t in terms)]
+        included = _included_allergens(text)
+        if included:
+            matching = [d for d in matching if any(a in [x.lower() for x in d.get("allergens", [])] for a in included)]
         if not matching:
             continue
         if eta_limit is None:
@@ -501,6 +545,8 @@ async def _local_plan(mcp_client: Client, text: str, pending_id: str | None,
 
     if eta_limit is None:
         if picked is None:
+            if _included_allergens(text):
+                return f"I couldn't find a dish containing {', '.join(_included_allergens(text))} in a safe menu. Would you like me to suggest a similar option?", False
             if terms:
                 return "I couldn't find that dish in a safe menu. Would you like me to suggest a similar option?", False
             return "I couldn't find a dish that meets your constraints. Would you like to relax a preference?", False
