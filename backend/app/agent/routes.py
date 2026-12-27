@@ -103,21 +103,58 @@ def _load_recommendations(history_rows) -> list[dict]:
     return []
 
 
+def _load_restaurants(history_rows) -> list[dict]:
+    for message in reversed(history_rows):
+        for call in reversed(message.tool_trace or []):
+            if call.get("name") == "_restaurants" and not call.get("is_error"):
+                result = call.get("result")
+                if isinstance(result, list):
+                    return result
+    return []
+
+
+def _load_constraints(history_rows) -> dict:
+    for message in reversed(history_rows):
+        for call in reversed(message.tool_trace or []):
+            if call.get("name") == "_constraints" and not call.get("is_error"):
+                result = call.get("result")
+                if isinstance(result, dict):
+                    return result
+    return {}
+
+
+def _load_last_menu_restaurant(history_rows) -> str | None:
+    for message in reversed(history_rows):
+        for call in reversed(message.tool_trace or []):
+            if call.get("name") == "get_menu" and not call.get("is_error"):
+                filters = call.get("arguments", {}).get("filters", {}) or {}
+                rid = filters.get("restaurant_id")
+                if rid:
+                    return rid
+    return None
+
+
 def _price_limit(text: str):
     match = re.search(r"(?:under|below|less than|max(?:imum)?|budget(?: of)?)\s*(?:₹|rs\.?\s*)?(\d{2,6})", text, re.I)
     return int(match.group(1)) if match else None
 
 
 def _mentioned_allergens(text: str) -> list[str]:
-    lower = text.casefold()
-    exclusion_markers = ("without", "avoid", "allergy", "allergic", "free", "no ")
-    if any(m in lower for m in exclusion_markers):
+    lower = text.casefold().replace("\u2019", "'")
+    exclusion_markers = ("without ", "avoid ", "allergy", "allergic", "-free", "free of", "no peanuts", "no peanut",
+                         "peanut-free", "peanut free", "exclude", "excluding", "exclusion", "do not include",
+                         "don't include")
+    has_exclusion = any(m in lower for m in exclusion_markers)
+    if has_exclusion:
         return [allergen for allergen in ("peanut", "tree_nut", "dairy", "milk", "gluten", "soy", "shellfish", "egg", "sesame")
                 if re.search(rf"\b{re.escape(allergen.replace('_', ' '))}s?\b", lower)]
     if re.search(r"\b(contain|contains|with)\b", lower):
         return []
-    return [allergen for allergen in ("peanut", "tree_nut", "dairy", "milk", "gluten", "soy", "shellfish", "egg", "sesame")
-            if re.search(rf"\b{re.escape(allergen.replace('_', ' '))}s?\b", lower)]
+    # Standalone "X allergy" phrasing
+    if re.search(r"\ballerg", lower):
+        return [allergen for allergen in ("peanut", "tree_nut", "dairy", "milk", "gluten", "soy", "shellfish", "egg", "sesame")
+                if re.search(rf"\b{re.escape(allergen.replace('_', ' '))}s?\b", lower)]
+    return []
 
 
 def _included_allergens(text: str) -> list[str]:
@@ -150,10 +187,57 @@ from app.agent import discovery as discovery_mod
 async def _local_plan(mcp_client: Client, text: str, pending_id: str | None,
                       recent_order_id: str | None, profile_allergens: list[str], trace: list[dict],
                       favorite_cuisines: list[str] | None = None, user: User | None = None,
-                      db: Session | None = None, prior_recs: list[dict] | None = None):
+                      db: Session | None = None, prior_recs: list[dict] | None = None,
+                      prior_restaurants: list[dict] | None = None, prior_constraints: dict | None = None,
+                      last_menu_restaurant: str | None = None):
     prior_recs = prior_recs or []
     intent = intent_mod.parse_intent(text, user, db)
     lower = text.casefold()
+    # Exclusion requests (e.g. "without peanuts") must use the generic dish-selection
+    # path so get_menu is called with exclude_allergens, not the discovery branch.
+    if _mentioned_allergens(text):
+        if "restaurant" in lower:
+            return ("Restaurant-level allergen filtering isn't supported yet. "
+                    "Would you like me to search dishes without those allergens instead?"), False
+        intent.list_verb = False
+        intent.wants_restaurants = False
+        exclusion_allergens = sorted(_mentioned_allergens(text))
+        pure_exclusion = (
+            bool(exclusion_allergens)
+            and not re.search(r"\b(?:find|show|menu|order|add|buy|get|suggest|recommend|search|look)\b", lower)
+            and not re.search(r"\b(?:dosa|idli|biryani|pizza|burger|pasta|thali|snack|sandwich|noodles|rice|roti|wrap|bowl|curry|stew|soup|salad|drink|bev|juice|latte|coffee|tea|wine|beer|chowmein|momos|spring)\b", lower)
+            and not re.search(r"\b\d+\b", lower)
+        )
+        if pure_exclusion and (prior_recs or last_menu_restaurant):
+            restaurant_id = last_menu_restaurant
+            if not restaurant_id and prior_recs:
+                restaurant_id = prior_recs[0].get("restaurant_id") or prior_recs[0].get("id")
+            if restaurant_id:
+                constraints = prior_constraints or {}
+                max_price = constraints.get("max_price")
+                diet = constraints.get("diet")
+                if max_price is None and user is not None and getattr(user, "budget", None) is not None:
+                    max_price = user.budget
+                if diet is None and user is not None and getattr(user, "diet", None):
+                    diet = user.diet
+                menu, error = await _call(mcp_client, "get_menu", {"filters": {"restaurant_id": restaurant_id,
+                    "max_price": max_price, "diet": diet, "exclude_allergens": exclusion_allergens}}, trace)
+                if error:
+                    return f"I couldn't re-check that menu without {', '.join(exclusion_allergens)}. Please try again.", False
+                if not menu:
+                    return f"I couldn't find any {', '.join(exclusion_allergens)}-free options on that menu.", False
+                restaurant = None
+                if prior_restaurants:
+                    for r in prior_restaurants:
+                        if (r.get("id") or r.get("restaurant_id")) == restaurant_id:
+                            restaurant = r.get("name")
+                            break
+                restaurant = restaurant or (prior_recs[0].get("restaurant") if prior_recs else None) or last_menu_restaurant or "that restaurant"
+                lines = [f"Here are {', '.join(exclusion_allergens)}-free options from {restaurant}:"]
+                for dish in menu[:10]:
+                    allergens = ", ".join(dish.get("allergens", [])) or "none listed"
+                    lines.append(f"- **{dish['name']}** — ₹{dish['price']} (Allergens: {allergens})")
+                return "\n".join(lines), False
     if prior_recs and re.search(r"\badd\b", lower) and ("second" in lower or "first" in lower or "third" in lower or "that" in lower or "it" in lower):
         if "first" in lower:
             idx = 0
@@ -256,14 +340,17 @@ async def _local_plan(mcp_client: Client, text: str, pending_id: str | None,
         allergens = ", ".join(rec.get("allergens", [])) or "none listed"
         return (f"That's **{rec['name']}** from {rec['restaurant']} — ₹{rec['price']}, "
                 f"spice {rec['spice_level']}, rated {rec['rating']:g}. Allergens: {allergens}."), False
-    if prior_recs and "peanut" in lower and ("contain" in lower or "peanuts" in lower):
+    if prior_recs and "peanut" in lower and ("contain" in lower or "peanuts" in lower) and not _mentioned_allergens(text):
         rec = prior_recs[-1]
         allergens = [a.lower() for a in rec.get("allergens", [])]
         if "peanut" in allergens:
             return f"Yes — **{rec['name']}** lists peanuts among its allergens: {', '.join(rec.get('allergens', []))}.", False
         return f"No peanuts are listed for **{rec['name']}** (allergens: {', '.join(rec.get('allergens', [])) or 'none listed'}).", False
-    if intent.max_price is None and getattr(user, "budget", None) is not None:
-        intent.max_price = user.budget
+    if intent.max_price is None:
+        if prior_constraints and prior_constraints.get("max_price") is not None:
+            intent.max_price = prior_constraints["max_price"]
+        elif getattr(user, "budget", None) is not None:
+            intent.max_price = user.budget
     if "show" in lower and "cart" in lower:
         value, error = await _call(mcp_client, "view_cart", {}, trace)
         if error:
@@ -335,9 +422,53 @@ async def _local_plan(mcp_client: Client, text: str, pending_id: str | None,
     if not prior_recs and not pending_id and len(text.split()) <= 3 and not (intent.list_verb or intent.order_verb or intent.reference) \
             and not any(w in lower for w in ("preview", "review", "show order", "make", "remove", "clear")):
         return "Sure — are you looking for a dish to eat now, something specific to add, or something to manage in your cart?", False
+    # Restaurant reference resolution: "show me the menu of the first/second/that restaurant".
+    requested_allergens = set(_mentioned_allergens(text))
+    restaurant_ref = re.search(r"\b(first|second|third|fourth|fifth)\b", lower) or \
+        re.search(r"\b(that|this) restaurant\b", lower)
+    menu_ref = re.search(r"\b(menu|show|list|dish|dishes)\b", lower)
+    if restaurant_ref and menu_ref and prior_restaurants:
+        idx = None
+        if "second" in lower:
+            idx = 1
+        elif "third" in lower:
+            idx = 2
+        elif "first" in lower or "first one" in lower or "first restaurant" in lower:
+            idx = 0
+        elif "that restaurant" in lower or "the one" in lower or "this one" in lower:
+            idx = -1
+        if idx is None:
+            return "Which restaurant did you mean? I can show a specific one.", False
+        if -1 <= idx < len(prior_restaurants):
+            rest = prior_restaurants[idx]
+            rid = rest.get("id") or rest.get("restaurant_id")
+            diet = intent.diet
+            if diet is None:
+                diet = (prior_constraints or {}).get("diet")
+            if diet is None and user is not None:
+                diet = getattr(user, "diet", None)
+            menu, merr = await _call(mcp_client, "get_menu", {"filters": {"restaurant_id": rid,
+                                                                          "max_price": intent.max_price,
+                                                                          "diet": diet,
+                                                                          "exclude_allergens": sorted(requested_allergens)}}, trace)
+            if merr or not menu:
+                return f"I couldn't retrieve the menu for {rest.get('name')}.", False
+            lines = [f"Menu for {rest.get('name')}:"]
+            for i, d in enumerate(menu[:20], 1):
+                allergens = ", ".join(d.get("allergens", [])) or "none listed"
+                lines.append(f"{i}. **{d['name']}** — ₹{d['price']} — Allergens: {allergens}")
+            lines.append("Reply with a number to add a dish.")
+            return "\n".join(lines), False
+        return "I don't have that restaurant from the earlier list. Please ask me to show restaurants first.", False
     if intent.list_verb or intent.wants_restaurants or intent.reference == "more":
-        reply, recs = await discovery_mod.discover(mcp_client, intent, user, trace, prior_recs=prior_recs)
+        reply, recs, restaurants = await discovery_mod.discover(mcp_client, intent, user, trace, prior_recs=prior_recs)
         trace.append({"name": "_recommendations", "arguments": {}, "result": recs, "is_error": False})
+        if restaurants:
+            trace.append({"name": "_restaurants", "arguments": {}, "result": restaurants, "is_error": False})
+            trace.append({"name": "_constraints", "arguments": {}, "result": {
+                "max_price": intent.max_price, "diet": intent.diet, "city": intent.city,
+                "allergens": sorted(requested_allergens),
+            }, "is_error": False})
         return reply, False
     if pending_id and EXPLICIT_CONFIRMATION.search(text):
         high_value = bool(HIGH_VALUE_CONFIRMATION.search(text))
@@ -752,7 +883,10 @@ async def chat(payload: ChatIn, user: User = Depends(current_user),
                                                         _recent_order_id(db, conversation.id), user.allergens, trace,
                                                         user.favorite_cuisines if user.personalization_enabled else [],
                                                         user, db,
-                                                        _load_recommendations(history_rows))
+                                                        _load_recommendations(history_rows),
+                                                        _load_restaurants(history_rows),
+                                                        _load_constraints(history_rows),
+                                                        _load_last_menu_restaurant(history_rows))
     except (httpx.HTTPError, RuntimeError) as exc:
         raise HTTPException(502, f"Genie could not reach the MCP service: {exc}") from exc
     db.add(AgentMessage(conversation_id=conversation.id, role="user", content=payload.message, tool_trace=[]))

@@ -213,8 +213,8 @@ def _format_recs(recs: list[dict], intent: Intent, user, intro: str | None = Non
 # ---------------------------------------------------------------------------
 
 async def discover(mcp_client, intent: Intent, user, trace: list[dict],
-                  prior_recs: list[dict] | None = None) -> tuple[str, list[dict]]:
-    """Return (reply, recs). recs empty when this was a restaurant-only listing."""
+                  prior_recs: list[dict] | None = None) -> tuple[str, list[dict], list[dict]]:
+    """Return (reply, recs, restaurants). recs empty for restaurant-only listing."""
     prior_recs = prior_recs or []
     exclude = {c["dish_id"] for c in prior_recs} if intent.reference == "more" else set()
 
@@ -226,7 +226,7 @@ async def discover(mcp_client, intent: Intent, user, trace: list[dict],
             reply = (f"That's **{rec['name']}** from {rec['restaurant']} — ₹{rec['price']}, "
                      f"spice {rec['spice_level']}, rated {rec['rating']:g}.\n"
                      f"Say \"add it\" (or \"add the {intent.reference} one\") to put it in your cart.")
-            return reply, [rec]
+            return reply, [rec], []
         # "that" with no prior -> fall through to discovery
 
     if intent.reference == "more" and prior_recs:
@@ -234,9 +234,9 @@ async def discover(mcp_client, intent: Intent, user, trace: list[dict],
         if more:
             ranked = _rank(more, intent)[: _resolve_count(intent, len(prior_recs))]
             reply = _format_recs(ranked, intent, user, intro="Here are a few more:")
-            return reply, ranked
+            return reply, ranked, []
         # no more with current filters; do not relax price or other constraints
-        return "I've run through the options that match your current filters in this city. Try relaxing the spice level or price, or a different cuisine.", []
+        return "I've run through the options that match your current filters in this city. Try relaxing the spice level or price, or a different cuisine.", [], []
 
     # refinement of an existing list by new constraints (e.g. "show me spicy options")
     if prior_recs and (intent.spice_min is not None or intent.spice_max is not None or intent.max_price is not None or intent.cuisine):
@@ -247,7 +247,7 @@ async def discover(mcp_client, intent: Intent, user, trace: list[dict],
         if filtered:
             ranked = _rank(filtered, intent)[: _resolve_count(intent, len(prior_recs))]
             reply = _format_recs(ranked, intent, user, intro="Filtered from your earlier suggestions:")
-            return reply, ranked
+            return reply, ranked, []
         # nothing in prior matches; fall through to a fresh discovery with merged filters
 
     # fresh discovery
@@ -256,15 +256,15 @@ async def discover(mcp_client, intent: Intent, user, trace: list[dict],
         # restaurant listing
         recs = _rank_restaurants(restaurants, intent)[: _resolve_count(intent, 0)]
         reply = _format_restaurants(recs, intent, user)
-        return reply, []
+        return reply, [], recs
     if not candidates:
-        return _empty_reply(intent, user, empty_reason), []
+        return _empty_reply(intent, user, empty_reason), [], []
 
     ranked = _rank(candidates, intent)
     count = _resolve_count(intent, 0)
     recs = ranked[:count]
     reply = _format_recs(recs, intent, user)
-    return reply, recs
+    return reply, recs, []
 
 
 def _resolve_count(intent: Intent, fallback_hint: int) -> int:

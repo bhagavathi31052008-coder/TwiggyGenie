@@ -1099,8 +1099,259 @@ async def test_allergen_exclusion_filters(monkeypatch, mcp_session_manager):
         first = await client.post("/api/agent/chat", headers=headers, json={"message": "Find vegetarian restaurants in Bengaluru under \u20b9300."})
         cid = first.json()["conversation_id"]
         second = await client.post("/api/agent/chat", headers=headers, json={"message": "Show me the menu for Chaat Hub 1.", "conversation_id": cid})
-        third = await client.post("/api/agent/chat", headers=headers, json={"message": "I want dosa without peanuts.", "conversation_id": cid})
+        third = await client.post("/api/agent/chat", headers=headers, json={"message": "Find a dosa without peanuts and show me all matching options.", "conversation_id": cid})
         assert third.status_code == 200
+        # get_menu must have been called with exclude_allergens=["peanut"]
+        get_menu_calls = [c for c in third.json()["tool_calls"] if c["name"] == "get_menu"]
+        assert len(get_menu_calls) >= 1
+        assert any("peanut" in str(c.get("arguments", {})) for c in get_menu_calls)
+        # Not a cached single-dish inquiry response
+        assert "No peanuts are listed for" not in third.json()["reply"]
+        assert not any(c["name"] == "add_to_cart" for c in third.json()["tool_calls"])
+
+
+_REAL_HTTPX2_CLIENT = httpx2.AsyncClient
+
+
+async def _exclusion_flow(monkeypatch, message, second_message="Show me the menu for Chaat Hub 1."):
+    real_client = _REAL_HTTPX2_CLIENT
+    def in_process_http_client(**kwargs):
+        return real_client(transport=httpx2.ASGITransport(app=app, client=("127.0.0.1", 8000)), **kwargs)
+    monkeypatch.setattr("app.agent.routes.httpx2.AsyncClient", in_process_http_client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:8000") as client:
+        auth = await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 1000})
+        headers = {"Authorization": f"Bearer {auth.json()['token']}"}
+        first = await client.post("/api/agent/chat", headers=headers, json={"message": "Find vegetarian restaurants in Bengaluru under \u20b9300."})
+        cid = first.json()["conversation_id"]
+        await client.post("/api/agent/chat", headers=headers, json={"message": second_message, "conversation_id": cid})
+        return (await client.post("/api/agent/chat", headers=headers, json={"message": message, "conversation_id": cid})).json()
+
+
+@pytest.mark.anyio
+async def test_bare_allergen_exclusion_uses_get_menu_not_discovery(monkeypatch, mcp_session_manager):
+    for phrase in ["Exclude peanuts", "Don't include peanuts"]:
+        data = await _exclusion_flow(monkeypatch, phrase)
+        calls = data["tool_calls"]
+        get_menu = [c for c in calls if c["name"] == "get_menu"]
+        assert get_menu, phrase
+        assert any(c["arguments"].get("filters", {}).get("exclude_allergens") == ["peanut"] for c in get_menu), phrase
+        # Bare exclusion must not trigger restaurant discovery or ordering.
+        assert not any(c["name"] == "search_restaurants" for c in calls), phrase
+        assert not any(c["name"] == "add_to_cart" for c in calls), phrase
+        assert "peanut-free" in data["reply"].casefold() or "free options" in data["reply"].casefold(), phrase
+
+
+@pytest.mark.anyio
+async def test_comma_allergen_exclusion_passes_peanut_to_search_and_menu(monkeypatch, mcp_session_manager):
+    data = await _exclusion_flow(monkeypatch, "Find me a dosa, exclude peanuts.")
+    calls = data["tool_calls"]
+    search = [c for c in calls if c["name"] == "search_restaurants"]
+    get_menu = [c for c in calls if c["name"] == "get_menu"]
+    # The comma-separated dish case legitimately discovers candidates before filtering.
+    assert search, "comma case should discover candidates before filtering the menu"
+    assert any(c["arguments"].get("filters", {}).get("exclude_allergens") == ["peanut"] for c in search)
+    assert get_menu
+    assert any(c["arguments"].get("filters", {}).get("exclude_allergens") == ["peanut"] for c in get_menu)
+    assert not any(c["name"] == "add_to_cart" for c in calls)
+
+
+async def _menu_exclusion_flow(monkeypatch, second_message, third_message):
+    real_client = _REAL_HTTPX2_CLIENT
+    def in_process_http_client(**kwargs):
+        return real_client(transport=httpx2.ASGITransport(app=app, client=("127.0.0.1", 8000)), **kwargs)
+    monkeypatch.setattr("app.agent.routes.httpx2.AsyncClient", in_process_http_client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:8000") as client:
+        auth = await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 1000})
+        headers = {"Authorization": f"Bearer {auth.json()['token']}"}
+        first = await client.post("/api/agent/chat", headers=headers, json={"message": "Find vegetarian restaurants in Bengaluru under \u20b9300."})
+        cid = first.json()["conversation_id"]
+        await client.post("/api/agent/chat", headers=headers, json={"message": second_message, "conversation_id": cid})
+        third = await client.post("/api/agent/chat", headers=headers, json={"message": third_message, "conversation_id": cid})
+        return cid, third.json()
+
+
+@pytest.mark.anyio
+async def test_bare_exclusion_after_first_restaurant_menu_uses_last_menu(monkeypatch, mcp_session_manager):
+    cid, data = await _menu_exclusion_flow(monkeypatch, "Show me the menu of the first restaurant.", "Exclude peanuts.")
+    calls = data["tool_calls"]
+    get_menu = [c for c in calls if c["name"] == "get_menu"]
+    assert get_menu, "Exclude peanuts should re-query the last shown menu"
+    assert any(c["arguments"].get("filters", {}).get("restaurant_id") == "R001"
+               and c["arguments"].get("filters", {}).get("exclude_allergens") == ["peanut"]
+               for c in get_menu), "get_menu must target Chaat Hub 1 with exclude_allergens=[peanut]"
+    assert not any(c["name"] == "search_restaurants" for c in calls), "must not search unrelated restaurants"
+    assert not any(c["name"] == "add_to_cart" for c in calls), "must not add to cart"
+    assert "peanut-free" in data["reply"].casefold() or "free options" in data["reply"].casefold()
+
+
+@pytest.mark.anyio
+async def test_dont_include_peanuts_after_menu(monkeypatch, mcp_session_manager):
+    cid, data = await _menu_exclusion_flow(monkeypatch, "Show me the menu of the first restaurant.", "Don't include peanuts.")
+    calls = data["tool_calls"]
+    get_menu = [c for c in calls if c["name"] == "get_menu"]
+    assert get_menu
+    assert any(c["arguments"].get("filters", {}).get("restaurant_id") == "R001"
+               and c["arguments"].get("filters", {}).get("exclude_allergens") == ["peanut"]
+               for c in get_menu)
+    assert not any(c["name"] == "search_restaurants" for c in calls)
+    assert not any(c["name"] == "add_to_cart" for c in calls)
+
+
+@pytest.mark.anyio
+async def test_exclusion_without_menu_context_clarifies_safely(monkeypatch, mcp_session_manager):
+    real_client = _REAL_HTTPX2_CLIENT
+    def in_process_http_client(**kwargs):
+        return real_client(transport=httpx2.ASGITransport(app=app, client=("127.0.0.1", 8000)), **kwargs)
+    monkeypatch.setattr("app.agent.routes.httpx2.AsyncClient", in_process_http_client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:8000") as client:
+        auth = await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 1000})
+        headers = {"Authorization": f"Bearer {auth.json()['token']}"}
+        resp = await client.post("/api/agent/chat", headers=headers, json={"message": "Exclude peanuts."})
+        assert resp.status_code == 200
+        calls = resp.json()["tool_calls"]
+        assert not any(c["name"] == "search_restaurants" for c in calls)
+        assert not any(c["name"] == "get_menu" for c in calls)
+        assert not any(c["name"] == "add_to_cart" for c in calls)
+        assert "looking for" in resp.json()["reply"].casefold() or "cart" in resp.json()["reply"].casefold()
+
+
+@pytest.mark.anyio
+async def test_exclusion_last_menu_context_is_isolated_per_conversation(monkeypatch, mcp_session_manager):
+    real_client = _REAL_HTTPX2_CLIENT
+    def in_process_http_client(**kwargs):
+        return real_client(transport=httpx2.ASGITransport(app=app, client=("127.0.0.1", 8000)), **kwargs)
+    monkeypatch.setattr("app.agent.routes.httpx2.AsyncClient", in_process_http_client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:8000") as client:
+        auth = await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 1000})
+        headers = {"Authorization": f"Bearer {auth.json()['token']}"}
+        first_a = await client.post("/api/agent/chat", headers=headers, json={"message": "Find vegetarian restaurants in Bengaluru under \u20b9300."})
+        cid_a = first_a.json()["conversation_id"]
+        await client.post("/api/agent/chat", headers=headers, json={"message": "Show me the menu of the first restaurant.", "conversation_id": cid_a})
+        resp_a = await client.post("/api/agent/chat", headers=headers, json={"message": "Exclude peanuts.", "conversation_id": cid_a})
+        third_a = resp_a.json()
+        calls_a = third_a["tool_calls"]
+        assert any(c["name"] == "get_menu" and c["arguments"].get("filters", {}).get("restaurant_id") == "R001"
+                   and c["arguments"].get("filters", {}).get("exclude_allergens") == ["peanut"]
+                   for c in calls_a), "conversation A must re-query its own menu"
+        resp_b = await client.post("/api/agent/chat", headers=headers, json={"message": "Exclude peanuts."})
+        calls_b = resp_b.json()["tool_calls"]
+        assert not any(c["name"] == "get_menu" for c in calls_b), "conversation B must not guess A's restaurant"
+        assert not any(c["name"] == "search_restaurants" for c in calls_b)
+        assert "looking for" in resp_b.json()["reply"].casefold() or "cart" in resp_b.json()["reply"].casefold()
+
+async def _exclusion_flow_ctx(monkeypatch, token_json, messages):
+    real_client = _REAL_HTTPX2_CLIENT
+    def in_process_http_client(**kwargs):
+        return real_client(transport=httpx2.ASGITransport(app=app, client=("127.0.0.1", 8000)), **kwargs)
+    monkeypatch.setattr("app.agent.routes.httpx2.AsyncClient", in_process_http_client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:8000") as client:
+        auth = await client.post("/api/eval/token", json=token_json)
+        headers = {"Authorization": f"Bearer {auth.json()['token']}"}
+        cid = None
+        responses = []
+        for msg in messages:
+            payload = {"message": msg}
+            if cid:
+                payload["conversation_id"] = cid
+            data = (await client.post("/api/agent/chat", headers=headers, json=payload)).json()
+            if not cid:
+                cid = data["conversation_id"]
+            responses.append(data)
+        return cid, responses
+
+def _exclusion_get_menu_filters(third_response):
+    matches = [c for c in third_response["tool_calls"] if c["name"] == "get_menu"
+               and c["arguments"].get("filters", {}).get("restaurant_id") == "R001"]
+    assert matches, "expected a get_menu for R001"
+    return matches[0]["arguments"]["filters"], matches[0].get("result") or []
+
+@pytest.mark.anyio
+async def test_pure_exclusion_forwards_budget_and_diet(monkeypatch, mcp_session_manager):
+    _, responses = await _exclusion_flow_ctx(monkeypatch,
+        {"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 300},
+        ["Find vegetarian restaurants in Bengaluru under \u20b9300.",
+         "Show me the menu of the first restaurant.",
+         "Exclude peanuts."])
+    turn3 = responses[2]
+    (filters, result) = _exclusion_get_menu_filters(turn3)
+    assert filters["max_price"] == 300, filters
+    assert filters["diet"] == "veg", filters
+    assert filters["exclude_allergens"] == ["peanut"], filters
+    assert result, "get_menu should return dishes"
+    for dish in result:
+        assert dish["price"] <= 300, f"over-budget dish returned: {dish['name']} \u20b9{dish['price']}"
+        assert "peanut" not in [a.lower() for a in (dish.get("allergens") or [])], f"peanut dish returned: {dish['name']}"
+    calls = turn3["tool_calls"]
+    assert not any(c["name"] == "search_restaurants" for c in calls), "must not search restaurants"
+    assert not any(c["name"] == "add_to_cart" for c in calls), "must not add to cart"
+    assert not any(c["name"] == "place_order" for c in calls), "must not place an order"
+    assert "peanut-free" in turn3["reply"].casefold() or "free options" in turn3["reply"].casefold()
+    assert "Chaat Hub 1" in turn3["reply"], turn3["reply"]
+
+@pytest.mark.anyio
+async def test_pure_exclusion_constraints_isolated_between_conversations(monkeypatch, mcp_session_manager):
+    _, resp_a = await _exclusion_flow_ctx(monkeypatch,
+        {"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 300},
+        ["Find vegetarian restaurants in Bengaluru under \u20b9300.",
+         "Show me the menu of the first restaurant.",
+         "Exclude peanuts."])
+    _, resp_b = await _exclusion_flow_ctx(monkeypatch,
+        {"diet": "nonveg", "allergens": [], "city": "Bengaluru", "budget": 500},
+        ["Find non-veg restaurants in Bengaluru under \u20b9500.",
+         "Show me the menu of the first restaurant.",
+         "Exclude peanuts."])
+    a_filters, _ = _exclusion_get_menu_filters(resp_a[2])
+    b_filters, _ = _exclusion_get_menu_filters(resp_b[2])
+    assert (a_filters["max_price"], a_filters["diet"], a_filters["exclude_allergens"]) == (300, "veg", ["peanut"]), a_filters
+    assert (b_filters["max_price"], b_filters["diet"], b_filters["exclude_allergens"]) == (500, "nonveg", ["peanut"]), b_filters
+    assert (b_filters["max_price"], b_filters["diet"]) != (a_filters["max_price"], a_filters["diet"]), \
+        "conversation B must not inherit conversation A's constraints"
+
+def _menu_filter_for_restaurant(response, restaurant_id="R001"):
+    matches = [c for c in response["tool_calls"] if c["name"] == "get_menu"
+               and c["arguments"].get("filters", {}).get("restaurant_id") == restaurant_id]
+    assert matches, f"expected a get_menu for {restaurant_id}"
+    return matches[0]["arguments"]["filters"]
+
+@pytest.mark.anyio
+async def test_restaurant_menu_preserves_saved_diet(monkeypatch, mcp_session_manager):
+    _, responses = await _exclusion_flow_ctx(monkeypatch,
+        {"diet": "nonveg", "allergens": [], "city": "Bengaluru", "budget": 500},
+        ["Find non-veg restaurants in Bengaluru under \u20b9500.",
+         "Show me the menu of the first restaurant."])
+    filters = _menu_filter_for_restaurant(responses[1])
+    assert filters["diet"] == "nonveg", filters
+    assert filters["max_price"] == 500, filters
+
+@pytest.mark.anyio
+async def test_restaurant_menu_explicit_diet_overrides_saved(monkeypatch, mcp_session_manager):
+    _, responses = await _exclusion_flow_ctx(monkeypatch,
+        {"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500},
+        ["Find vegetarian restaurants in Bengaluru under \u20b9300.",
+         "Show me the menu of the first restaurant for non-veg."])
+    filters = _menu_filter_for_restaurant(responses[1])
+    assert filters["diet"] == "nonveg", filters
+    assert filters["max_price"] == 300, filters
+
+@pytest.mark.anyio
+async def test_restaurant_menu_uses_profile_diet_when_none_saved(monkeypatch, mcp_session_manager):
+    _, responses = await _exclusion_flow_ctx(monkeypatch,
+        {"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500},
+        ["Find restaurants in Bengaluru under \u20b9300.",
+         "Show me the menu of the first restaurant."])
+    filters = _menu_filter_for_restaurant(responses[1])
+    assert filters["diet"] == "veg", filters
+    assert filters["max_price"] == 300, filters
+
+@pytest.mark.anyio
+async def test_restaurant_menu_no_hardcoded_veg_default(monkeypatch, mcp_session_manager):
+    _, responses = await _exclusion_flow_ctx(monkeypatch,
+        {"diet": "nonveg", "allergens": [], "city": "Bengaluru", "budget": 500},
+        ["Find restaurants in Bengaluru under \u20b9300.",
+         "Show me the menu of the first restaurant."])
+    filters = _menu_filter_for_restaurant(responses[1])
+    assert filters["diet"] == "nonveg", filters
+    assert filters["diet"] != "veg", filters
 
 @pytest.mark.anyio
 async def test_short_followup_no_cross_restaurant(monkeypatch, mcp_session_manager):
@@ -1162,3 +1413,144 @@ async def test_preview_with_address_works(monkeypatch, mcp_session_manager):
         prev = await client.post("/api/agent/chat", headers=headers, json={"message": "preview my cart", "conversation_id": cid})
         assert prev.status_code == 200
         assert prev.json()["awaiting_confirmation"] is True
+
+
+@pytest.mark.anyio
+async def test_restaurant_context_first_restaurant_menu(monkeypatch, mcp_session_manager):
+    real_client = httpx2.AsyncClient
+    def in_process_http_client(**kwargs):
+        return real_client(transport=httpx2.ASGITransport(app=app, client=("127.0.0.1", 8000)), **kwargs)
+    monkeypatch.setattr("app.agent.routes.httpx2.AsyncClient", in_process_http_client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:8000") as client:
+        auth = await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500})
+        headers = {"Authorization": f"Bearer {auth.json()['token']}"}
+        first = await client.post("/api/agent/chat", headers=headers, json={"message": "Find vegetarian restaurants in Bengaluru under \u20b9300."})
+        cid = first.json()["conversation_id"]
+        second = await client.post("/api/agent/chat", headers=headers, json={"message": "Show me the menu of the first restaurant.", "conversation_id": cid})
+        assert second.status_code == 200
+        get_menu_calls = [c for c in second.json()["tool_calls"] if c["name"] == "get_menu"]
+        assert len(get_menu_calls) == 1, "expected exactly one get_menu for first restaurant"
+        assert get_menu_calls[0]["arguments"]["filters"].get("restaurant_id") is not None
+        assert get_menu_calls[0]["arguments"]["filters"].get("max_price") == 300
+        assert get_menu_calls[0]["arguments"]["filters"].get("diet") == "veg"
+        # no unrelated restaurant search
+        assert not any(c["name"] == "search_restaurants" for c in second.json()["tool_calls"])
+
+@pytest.mark.anyio
+async def test_budget_carried_forward_not_overridden(monkeypatch, mcp_session_manager):
+    real_client = httpx2.AsyncClient
+    def in_process_http_client(**kwargs):
+        return real_client(transport=httpx2.ASGITransport(app=app, client=("127.0.0.1", 8000)), **kwargs)
+    monkeypatch.setattr("app.agent.routes.httpx2.AsyncClient", in_process_http_client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:8000") as client:
+        auth = await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500})
+        headers = {"Authorization": f"Bearer {auth.json()['token']}"}
+        first = await client.post("/api/agent/chat", headers=headers, json={"message": "Find vegetarian restaurants in Bengaluru under \u20b9300."})
+        cid = first.json()["conversation_id"]
+        second = await client.post("/api/agent/chat", headers=headers, json={"message": "Show me the menu of the first restaurant.", "conversation_id": cid})
+        assert second.status_code == 200
+        get_menu_calls = [c for c in second.json()["tool_calls"] if c["name"] == "get_menu"]
+        assert len(get_menu_calls) == 1
+        assert get_menu_calls[0]["arguments"]["filters"]["max_price"] == 300, "explicit 300 must not be replaced by profile 500"
+
+
+@pytest.mark.anyio
+async def test_restaurant_reference_unresolved_clarifies(monkeypatch, mcp_session_manager):
+    real_client = httpx2.AsyncClient
+    def in_process_http_client(**kwargs):
+        return real_client(transport=httpx2.ASGITransport(app=app, client=("127.0.0.1", 8000)), **kwargs)
+    monkeypatch.setattr("app.agent.routes.httpx2.AsyncClient", in_process_http_client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:8000") as client:
+        auth = await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 300})
+        headers = {"Authorization": f"Bearer {auth.json()['token']}"}
+        first = await client.post("/api/agent/chat", headers=headers, json={"message": "Find vegetarian restaurants in Bengaluru under \u20b9300."})
+        cid = first.json()["conversation_id"]
+        second = await client.post("/api/agent/chat", headers=headers, json={"message": "Show me the menu of the third restaurant.", "conversation_id": cid})
+        assert second.status_code == 200
+        assert "Which restaurant" in second.json()["reply"] or "earlier list" in second.json()["reply"]
+        assert not any(c["name"] == "get_menu" for c in second.json()["tool_calls"])
+
+@pytest.mark.anyio
+async def test_that_restaurant_reference_resolves(monkeypatch, mcp_session_manager):
+    real_client = httpx2.AsyncClient
+    def in_process_http_client(**kwargs):
+        return real_client(transport=httpx2.ASGITransport(app=app, client=("127.0.0.1", 8000)), **kwargs)
+    monkeypatch.setattr("app.agent.routes.httpx2.AsyncClient", in_process_http_client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:8000") as client:
+        auth = await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 300})
+        headers = {"Authorization": f"Bearer {auth.json()['token']}"}
+        first = await client.post("/api/agent/chat", headers=headers, json={"message": "Find vegetarian restaurants in Bengaluru under \u20b9300."})
+        cid = first.json()["conversation_id"]
+        second = await client.post("/api/agent/chat", headers=headers, json={"message": "Show me the menu of that restaurant.", "conversation_id": cid})
+        assert second.status_code == 200
+        get_menu_calls = [c for c in second.json()["tool_calls"] if c["name"] == "get_menu"]
+        assert len(get_menu_calls) == 1
+        assert get_menu_calls[0]["arguments"]["filters"].get("restaurant_id") is not None
+
+@pytest.mark.anyio
+async def test_show_one_dish_no_restaurant_reference(monkeypatch, mcp_session_manager):
+    real_client = httpx2.AsyncClient
+    def in_process_http_client(**kwargs):
+        return real_client(transport=httpx2.ASGITransport(app=app, client=("127.0.0.1", 8000)), **kwargs)
+    monkeypatch.setattr("app.agent.routes.httpx2.AsyncClient", in_process_http_client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:8000") as client:
+        auth = await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 300})
+        headers = {"Authorization": f"Bearer {auth.json()['token']}"}
+        first = await client.post("/api/agent/chat", headers=headers, json={"message": "Find vegetarian restaurants in Bengaluru under \u20b9300."})
+        cid = first.json()["conversation_id"]
+        second = await client.post("/api/agent/chat", headers=headers, json={"message": "Show me one dish.", "conversation_id": cid})
+        assert second.status_code == 200
+        assert "Menu for" not in second.json()["reply"], "show one dish must not resolve a single prior restaurant menu"
+        assert any(c["name"] == "search_restaurants" for c in second.json()["tool_calls"])
+
+
+@pytest.mark.anyio
+async def test_budget_replacement_and_carry_forward(monkeypatch, mcp_session_manager):
+    real_client = httpx2.AsyncClient
+    def in_process_http_client(**kwargs):
+        return real_client(transport=httpx2.ASGITransport(app=app, client=("127.0.0.1", 8000)), **kwargs)
+    monkeypatch.setattr("app.agent.routes.httpx2.AsyncClient", in_process_http_client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:8000") as client:
+        auth = await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 500})
+        headers = {"Authorization": f"Bearer {auth.json()['token']}"}
+        t1 = await client.post("/api/agent/chat", headers=headers, json={"message": "Find vegetarian restaurants in Bengaluru under \u20b9300."})
+        cid = t1.json()["conversation_id"]
+        t2 = await client.post("/api/agent/chat", headers=headers, json={"message": "Find restaurants in Bengaluru under \u20b9500.", "conversation_id": cid})
+        assert t2.status_code == 200
+        t3 = await client.post("/api/agent/chat", headers=headers, json={"message": "Show me the menu of the first restaurant.", "conversation_id": cid})
+        assert t3.status_code == 200
+        get_menu_calls = [c for c in t3.json()["tool_calls"] if c["name"] == "get_menu"]
+        assert len(get_menu_calls) == 1
+        assert get_menu_calls[0]["arguments"]["filters"]["max_price"] == 500, "latest explicit 500 must win"
+        # a later restaurant reference with no new budget still uses the carried 500
+        t4 = await client.post("/api/agent/chat", headers=headers, json={"message": "Show me the menu of the first restaurant.", "conversation_id": cid})
+        assert t4.status_code == 200
+        gm2 = [c for c in t4.json()["tool_calls"] if c["name"] == "get_menu"]
+        assert len(gm2) == 1
+        assert gm2[0]["arguments"]["filters"]["max_price"] == 500, "500 retained when no new budget given"
+
+
+@pytest.mark.anyio
+async def test_session_isolation_no_inherited_context(monkeypatch, mcp_session_manager):
+    real_client = httpx2.AsyncClient
+    def in_process_http_client(**kwargs):
+        return real_client(transport=httpx2.ASGITransport(app=app, client=("127.0.0.1", 8000)), **kwargs)
+    monkeypatch.setattr("app.agent.routes.httpx2.AsyncClient", in_process_http_client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:8000") as client:
+        async def token(diet, budget):
+            r = await client.post("/api/eval/token", json={"diet": diet, "allergens": [], "city": "Bengaluru", "budget": budget})
+            return {"Authorization": f"Bearer {r.json()['token']}"}
+        # Conversation A: veg, 300
+        ha = await token("veg", 300)
+        a1 = await client.post("/api/agent/chat", headers=ha, json={"message": "Find vegetarian restaurants in Bengaluru under \u20b9300."})
+        cid_a = a1.json()["conversation_id"]
+        a2 = await client.post("/api/agent/chat", headers=ha, json={"message": "Show me the menu of the first restaurant.", "conversation_id": cid_a})
+        assert a2.status_code == 200
+        # Conversation B: non-veg, 800, fresh conversation
+        hb = await token("nonveg", 800)
+        b1 = await client.post("/api/agent/chat", headers=hb, json={"message": "Show me the menu of the first restaurant."})
+        assert b1.status_code == 200
+        # B should not inherit A's veg/₹300 context; it does its own fresh discovery
+        reply = b1.json()["reply"]
+        assert "nonveg" in reply and "₹800" in reply, "B must not inherit A's veg/₹300 constraints"
+        assert "vegetarian" not in reply.lower(), "B must not inherit A's vegetarian restriction"
